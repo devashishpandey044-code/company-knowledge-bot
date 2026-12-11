@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/kb"
     redis_url: str = "redis://localhost:6379/0"
 
+    jwt_secret: str = "change-me"
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+
 
 @lru_cache
 def get_settings() -> Settings:
