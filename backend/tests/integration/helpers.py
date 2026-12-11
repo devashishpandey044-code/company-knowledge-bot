@@ -1,6 +1,7 @@
 """Small helpers shared by integration tests."""
 
 import uuid
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -64,3 +65,24 @@ def accept_invite(
     assert response.status_code == 201, response.text
     tokens: dict[str, str] = response.json()
     return tokens
+
+
+DOCUMENTS_URL = "/api/v1/documents"
+SAMPLE_PDF = b"%PDF-1.4\n% sample test document\n"
+
+
+def upload(
+    client: TestClient,
+    access_token: str,
+    *,
+    filename: str = "handbook.pdf",
+    data: bytes | None = None,
+    content_type: str = "application/pdf",
+) -> Any:
+    """Upload a file. By default a small, UNIQUE fake PDF (so tests never clash as duplicates)."""
+    body = data if data is not None else SAMPLE_PDF + uuid.uuid4().hex.encode()
+    return client.post(
+        DOCUMENTS_URL,
+        files={"file": (filename, body, content_type)},
+        headers=auth_header(access_token),
+    )

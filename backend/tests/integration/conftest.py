@@ -17,6 +17,8 @@ from testcontainers.redis import RedisContainer
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.main import app
+from app.storage.file_store import get_file_store
+from tests.integration.fakes import InMemoryFileStore
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 APP_DB_PASSWORD = "kb_app_test_password"
@@ -64,8 +66,16 @@ def redis_url() -> Iterator[str]:
 
 
 @pytest.fixture(scope="session")
-def client(database_url: str, redis_url: str) -> Iterator[TestClient]:
-    """A test client whose requests use the throwaway database and Redis."""
+def file_store() -> InMemoryFileStore:
+    """Fake file storage, so tests don't need RustFS."""
+    return InMemoryFileStore()
+
+
+@pytest.fixture(scope="session")
+def client(
+    database_url: str, redis_url: str, file_store: InMemoryFileStore
+) -> Iterator[TestClient]:
+    """A test client using the throwaway database and Redis, plus the fake file storage."""
     engine = create_async_engine(database_url, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -74,6 +84,7 @@ def client(database_url: str, redis_url: str) -> Iterator[TestClient]:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_file_store] = lambda: file_store
     with TestClient(app) as test_client:  # "with" runs the lifespan, which connects to Redis
         yield test_client
     app.dependency_overrides.clear()
