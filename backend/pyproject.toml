@@ -22,6 +22,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pre-commit>=4.0",
+    "testcontainers>=4.8",
 ]
 
 [build-system]
@@ -35,6 +36,7 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["integration: tests that need Docker (a real Postgres database)"]
 
 # ---------- ruff (linter + formatter) ----------
 [tool.ruff]
@@ -50,3 +52,6 @@ select = ["E", "F", "I", "B", "UP"]
 python_version = "3.11"
 disallow_untyped_defs = true
 ignore_missing_imports = true
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
