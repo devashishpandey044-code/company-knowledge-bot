@@ -18,7 +18,8 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.main import app
 from app.storage.file_store import get_file_store
-from tests.integration.fakes import InMemoryFileStore
+from app.workers.queue import get_document_queue
+from tests.integration.fakes import FakeDocumentQueue, InMemoryFileStore
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 APP_DB_PASSWORD = "kb_app_test_password"
@@ -72,10 +73,19 @@ def file_store() -> InMemoryFileStore:
 
 
 @pytest.fixture(scope="session")
+def document_queue() -> FakeDocumentQueue:
+    """Fake job queue, so tests don't need a running Celery worker."""
+    return FakeDocumentQueue()
+
+
+@pytest.fixture(scope="session")
 def client(
-    database_url: str, redis_url: str, file_store: InMemoryFileStore
+    database_url: str,
+    redis_url: str,
+    file_store: InMemoryFileStore,
+    document_queue: FakeDocumentQueue,
 ) -> Iterator[TestClient]:
-    """A test client using the throwaway database and Redis, plus the fake file storage."""
+    """A test client using the throwaway database and Redis, plus fake storage and queue."""
     engine = create_async_engine(database_url, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -85,6 +95,7 @@ def client(
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_file_store] = lambda: file_store
+    app.dependency_overrides[get_document_queue] = lambda: document_queue
     with TestClient(app) as test_client:  # "with" runs the lifespan, which connects to Redis
         yield test_client
     app.dependency_overrides.clear()

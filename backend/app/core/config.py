@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     app_db_password: str = "kb_app_dev_password"
 
     redis_url: str = "redis://localhost:6379/0"
+    # Background jobs wait here (separate Redis database from the rate limiter)
+    celery_broker_url: str = "redis://localhost:6379/1"
 
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"

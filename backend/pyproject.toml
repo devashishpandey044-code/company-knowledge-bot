@@ -16,6 +16,7 @@ dependencies = [
     "redis>=5.2",
     "boto3>=1.35",
     "python-multipart>=0.0.18",
+    "celery[redis]>=5.4",
 ]
 
 [project.optional-dependencies]

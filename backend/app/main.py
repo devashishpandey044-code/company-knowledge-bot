@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.storage.file_store import S3FileStore
+from app.workers.queue import CeleryDocumentQueue
 
 
 @asynccontextmanager
@@ -17,6 +18,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.file_store = S3FileStore(settings)  # no network call until the first upload
+    app.state.document_queue = CeleryDocumentQueue()
     try:
         yield
     finally:
