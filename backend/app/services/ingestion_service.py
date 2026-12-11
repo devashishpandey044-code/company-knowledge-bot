@@ -1,5 +1,6 @@
 """Document processing pipeline. Runs in the background worker, never in a web request."""
 
+import asyncio
 import hashlib
 import logging
 import uuid
@@ -13,21 +14,22 @@ from app.ingestion.extractors import ExtractionError, extract_pages
 from app.models import Document, DocumentStatus
 from app.repositories.chunk_repository import add_chunks, delete_chunks_for_document
 from app.repositories.document_repository import get_document
+from app.retrieval.embedder import Embedder
 from app.storage.file_store import FileStore, StorageError
 
 logger = logging.getLogger(__name__)
 
 
 class TransientProcessingError(Exception):
-    """A temporary problem (e.g. storage is down). The job should be retried later."""
+    """A temporary problem (e.g. storage or the model is unavailable). Retry later."""
 
 
 class ProcessingError(Exception):
     """A permanent problem with this document. Retrying won't help."""
 
 
-async def _ingest(db: AsyncSession, document: Document, data: bytes) -> None:
-    """Check the file, extract its text, split it into chunks, and save them."""
+async def _ingest(db: AsyncSession, document: Document, data: bytes, embedder: Embedder) -> None:
+    """Check the file, extract text, chunk it, embed the chunks, and save everything."""
     if hashlib.sha256(data).hexdigest() != document.file_hash:
         raise ProcessingError("The stored file does not match the uploaded file")
 
@@ -43,9 +45,24 @@ async def _ingest(db: AsyncSession, document: Document, data: bytes) -> None:
             "No readable text found. Scanned (image-only) PDFs are not supported yet."
         )
 
+    try:
+        # The model uses the CPU heavily, so run it in a thread
+        embeddings = await asyncio.to_thread(
+            embedder.embed_documents, [chunk.content for chunk in chunks]
+        )
+    except Exception as exc:
+        logger.exception("Embedding failed for document %s", document.id)
+        raise TransientProcessingError("The embedding model is unavailable") from exc
+
     # Reprocessing replaces the old chunks instead of adding duplicates
     await delete_chunks_for_document(db, document.org_id, document.id)
-    add_chunks(db, org_id=document.org_id, document_id=document.id, chunks=chunks)
+    add_chunks(
+        db,
+        org_id=document.org_id,
+        document_id=document.id,
+        chunks=chunks,
+        embeddings=embeddings,
+    )
 
     is_paged = any(page.page_number is not None for page in pages)
     document.page_count = len(pages) if is_paged else None
@@ -55,6 +72,7 @@ async def _ingest(db: AsyncSession, document: Document, data: bytes) -> None:
 async def process_document(
     session_factory: async_sessionmaker[AsyncSession],
     store: FileStore,
+    embedder: Embedder,
     document_id: uuid.UUID,
     org_id: uuid.UUID,
 ) -> DocumentStatus | None:
@@ -79,14 +97,17 @@ async def process_document(
             raise TransientProcessingError(str(exc)) from exc
 
         try:
-            await _ingest(db, document, data)
+            await _ingest(db, document, data, embedder)
+        except TransientProcessingError:
+            await db.rollback()  # keep "processing"; the worker will retry
+            raise
         except ProcessingError as exc:
             return await _mark_failed(db, org_id, document_id, str(exc))
         except Exception:
             logger.exception("Unexpected error while processing document %s", document_id)
             return await _mark_failed(db, org_id, document_id, "Unexpected error while processing")
 
-        # Chunks and the "ready" status are saved together in ONE transaction
+        # Chunks, embeddings and the "ready" status are saved together in ONE transaction
         document.status = DocumentStatus.READY
         await db.commit()
         return DocumentStatus.READY

@@ -11,7 +11,7 @@ from sqlalchemy.pool import NullPool
 from app.models import DocumentStatus
 from app.services import ingestion_service
 from tests.factories import DOCX_CONTENT_TYPE, make_docx, make_pdf
-from tests.integration.fakes import InMemoryFileStore
+from tests.integration.fakes import FakeEmbedder, InMemoryFileStore
 from tests.integration.helpers import DOCUMENTS_URL, ME_URL, auth_header, signup, upload
 
 pytestmark = pytest.mark.integration
@@ -30,7 +30,7 @@ def _process(
         try:
             session_factory = async_sessionmaker(engine, expire_on_commit=False)
             return await ingestion_service.process_document(
-                session_factory, store, uuid.UUID(document_id), uuid.UUID(org_id)
+                session_factory, store, FakeEmbedder(), uuid.UUID(document_id), uuid.UUID(org_id)
             )
         finally:
             await engine.dispose()

@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     chunk_size_chars: int = 1000
     chunk_overlap_chars: int = 150
 
+    # Embeddings: turning text into vectors that capture meaning
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_cache_dir: str = str(ROOT_DIR / ".cache" / "fastembed")
+
 
 @lru_cache
 def get_settings() -> Settings:
