@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lockout_seconds: int = 900  # 15 minutes
 
+    # File storage (S3-compatible: RustFS locally, AWS S3 or similar in production)
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str = "kbadmin"
+    s3_secret_key: str = "kbadmin-secret"
+    s3_bucket: str = "kb-documents"
+    s3_region: str = "us-east-1"
+    max_upload_mb: int = 25
+
 
 @lru_cache
 def get_settings() -> Settings:

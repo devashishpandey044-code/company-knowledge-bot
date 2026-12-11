@@ -8,12 +8,15 @@ from redis.asyncio import Redis
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.storage.file_store import S3FileStore
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Startup: create shared clients. Shutdown: close them."""
-    app.state.redis = Redis.from_url(get_settings().redis_url, decode_responses=True)
+    settings = get_settings()
+    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    app.state.file_store = S3FileStore(settings)  # no network call until the first upload
     try:
         yield
     finally:
