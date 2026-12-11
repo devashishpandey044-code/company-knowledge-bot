@@ -16,7 +16,13 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: str = "local"
 
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/kb"
+    # The app connects as kb_app: a normal user, so Row-Level Security applies to it
+    database_url: str = "postgresql+asyncpg://kb_app:kb_app_dev_password@localhost:5433/kb"
+    # Migrations connect as the owner (postgres), which creates tables, kb_app and policies
+    migrations_database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/kb"
+    # Password given to kb_app when the migration creates it
+    app_db_password: str = "kb_app_dev_password"
+
     redis_url: str = "redis://localhost:6379/0"
 
     jwt_secret: str = "change-me"

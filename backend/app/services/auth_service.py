@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import enable_system_access
 from app.core.security import (
     InvalidTokenError,
     create_access_token,
@@ -58,6 +59,7 @@ def issue_tokens(
 
 
 async def signup(db: AsyncSession, data: SignupRequest) -> TokenResponse:
+    await enable_system_access(db)  # the new organization doesn't exist yet
     email = data.email.strip().lower()
 
     if await get_user_by_email(db, email) is not None:
@@ -80,6 +82,7 @@ async def signup(db: AsyncSession, data: SignupRequest) -> TokenResponse:
 
 
 async def login(db: AsyncSession, data: LoginRequest) -> TokenResponse:
+    await enable_system_access(db)  # we don't know the user's organization yet
     email = data.email.strip().lower()
     user = await get_user_by_email(db, email)
 
@@ -99,6 +102,7 @@ async def login(db: AsyncSession, data: LoginRequest) -> TokenResponse:
 
 
 async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
+    await enable_system_access(db)  # look the token up before trusting its organization
     try:
         payload = decode_token(refresh_token, expected_type="refresh")
     except InvalidTokenError as exc:
@@ -126,6 +130,7 @@ async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
 
 
 async def logout(db: AsyncSession, refresh_token: str) -> None:
+    await enable_system_access(db)
     try:
         payload = decode_token(refresh_token, expected_type="refresh")
     except InvalidTokenError:

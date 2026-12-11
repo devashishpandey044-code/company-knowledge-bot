@@ -8,6 +8,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.postgres import PostgresContainer
@@ -17,23 +18,36 @@ from app.core.database import get_db
 from app.main import app
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+APP_DB_PASSWORD = "kb_app_test_password"
 
 
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
-    """Start Postgres (with pgvector) in Docker and run all migrations on it."""
+    """Start Postgres, run migrations as the owner, and return the kb_app (RLS) URL."""
     with PostgresContainer("pgvector/pgvector:pg16", driver=None) as postgres:
-        url = postgres.get_connection_url().replace("postgresql://", "postgresql+asyncpg://", 1)
+        owner_url = postgres.get_connection_url().replace(
+            "postgresql://", "postgresql+asyncpg://", 1
+        )
 
-        # Alembic reads DATABASE_URL from the settings, so point the settings at the test DB
-        os.environ["DATABASE_URL"] = url
+        # Migrations run as the owner and create the kb_app user with this password
+        os.environ["MIGRATIONS_DATABASE_URL"] = owner_url
+        os.environ["APP_DB_PASSWORD"] = APP_DB_PASSWORD
         get_settings.cache_clear()
 
         alembic_config = Config(str(BACKEND_DIR / "alembic.ini"))
         alembic_config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         command.upgrade(alembic_config, "head")
 
-        yield url
+        # The app (and the tests) connect as kb_app, exactly like in real use
+        app_url = (
+            make_url(owner_url)
+            .set(username="kb_app", password=APP_DB_PASSWORD)
+            .render_as_string(hide_password=False)
+        )
+        os.environ["DATABASE_URL"] = app_url
+        get_settings.cache_clear()
+
+        yield app_url
 
 
 @pytest.fixture(scope="session")
