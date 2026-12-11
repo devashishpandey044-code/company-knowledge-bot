@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from tests.factories import make_pdf
+
 PASSWORD = "test-password-123"
 SIGNUP_URL = "/api/v1/auth/signup"
 LOGIN_URL = "/api/v1/auth/login"
@@ -80,7 +82,7 @@ def upload(
     content_type: str = "application/pdf",
 ) -> Any:
     """Upload a file. By default a small, UNIQUE fake PDF (so tests never clash as duplicates)."""
-    body = data if data is not None else SAMPLE_PDF + uuid.uuid4().hex.encode()
+    body = data if data is not None else make_pdf([f"Sample document {uuid.uuid4().hex}"])
     return client.post(
         DOCUMENTS_URL,
         files={"file": (filename, body, content_type)},

@@ -1,6 +1,7 @@
 """Import every model here so SQLAlchemy and Alembic can find them."""
 
 from app.models.base import Base
+from app.models.chunk import Chunk
 from app.models.document import Document, DocumentStatus
 from app.models.invitation import Invitation
 from app.models.membership import Membership, Role
@@ -10,6 +11,7 @@ from app.models.user import User
 
 __all__ = [
     "Base",
+    "Chunk",
     "Document",
     "DocumentStatus",
     "Invitation",

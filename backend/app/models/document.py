@@ -3,7 +3,7 @@
 import enum
 import uuid
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -43,3 +43,5 @@ class Document(TimestampMixin, Base):
         default=DocumentStatus.QUEUED,
     )
     error_message: Mapped[str | None] = mapped_column(Text, default=None)
+    page_count: Mapped[int | None] = mapped_column(Integer, default=None)
+    chunk_count: Mapped[int | None] = mapped_column(Integer, default=None)
