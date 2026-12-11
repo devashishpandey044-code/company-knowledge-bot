@@ -1,4 +1,5 @@
 # Company Knowledge Bot
+[![CI](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml)
 
 Production-grade multi-tenant RAG platform: companies upload their documents, employees ask questions and get answers with citations.
 
