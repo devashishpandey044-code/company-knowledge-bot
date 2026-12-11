@@ -22,6 +22,15 @@ def add_membership(
     return membership
 
 
+def add_membership_to_org(
+    db: AsyncSession, *, user: User, org_id: uuid.UUID, role: Role
+) -> Membership:
+    """Add a user to an existing organization by its ID (used when accepting an invite)."""
+    membership = Membership(user=user, org_id=org_id, role=role)
+    db.add(membership)
+    return membership
+
+
 async def get_membership(
     db: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID
 ) -> Membership | None:
@@ -41,3 +50,14 @@ async def get_first_membership_for_user(db: AsyncSession, user_id: uuid.UUID) ->
         .limit(1)
     )
     return result.scalar_one_or_none()
+
+
+async def list_members(db: AsyncSession, org_id: uuid.UUID) -> list[tuple[User, Membership]]:
+    """Everyone in ONE organization. The org_id filter is what keeps companies separate."""
+    result = await db.execute(
+        select(User, Membership)
+        .join(Membership, Membership.user_id == User.id)
+        .where(Membership.org_id == org_id)
+        .order_by(Membership.created_at)
+    )
+    return [(user, membership) for user, membership in result.all()]

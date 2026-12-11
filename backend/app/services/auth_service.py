@@ -47,7 +47,7 @@ class InvalidRefreshTokenError(Exception):
 _DUMMY_HASH = hash_password("dummy-password-used-only-for-timing")
 
 
-def _issue_tokens(
+def issue_tokens(
     db: AsyncSession, *, user_id: uuid.UUID, org_id: uuid.UUID, role: Role
 ) -> TokenResponse:
     """Create a new access + refresh token pair and remember the refresh token."""
@@ -71,7 +71,7 @@ async def signup(db: AsyncSession, data: SignupRequest) -> TokenResponse:
 
     try:
         await db.flush()  # sends the new rows to Postgres so user.id and organization.id exist
-        tokens = _issue_tokens(db, user_id=user.id, org_id=organization.id, role=Role.OWNER)
+        tokens = issue_tokens(db, user_id=user.id, org_id=organization.id, role=Role.OWNER)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -93,7 +93,7 @@ async def login(db: AsyncSession, data: LoginRequest) -> TokenResponse:
     if membership is None:
         raise InvalidCredentialsError
 
-    tokens = _issue_tokens(db, user_id=user.id, org_id=membership.org_id, role=membership.role)
+    tokens = issue_tokens(db, user_id=user.id, org_id=membership.org_id, role=membership.role)
     await db.commit()
     return tokens
 
@@ -120,7 +120,7 @@ async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
         raise InvalidRefreshTokenError
 
     stored.revoked_at = datetime.now(UTC)  # rotation: the old refresh token stops working
-    tokens = _issue_tokens(db, user_id=user.id, org_id=membership.org_id, role=membership.role)
+    tokens = issue_tokens(db, user_id=user.id, org_id=membership.org_id, role=membership.role)
     await db.commit()
     return tokens
 
