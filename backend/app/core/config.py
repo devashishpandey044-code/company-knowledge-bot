@@ -1,0 +1,26 @@
+"""App settings, loaded from environment variables and the root .env file."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/core/config.py -> parents[3] is the repo root (where .env lives)
+ROOT_DIR = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
+
+    app_name: str = "Company Knowledge Bot"
+    app_version: str = "0.1.0"
+    environment: str = "local"
+
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/kb"
+    redis_url: str = "redis://localhost:6379/0"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Create the settings once and reuse them everywhere."""
+    return Settings()
