@@ -18,3 +18,11 @@ FastAPI · PostgreSQL + pgvector · LangGraph · Celery + Redis · React + TypeS
 | `infra/` | Docker, Nginx, monitoring config |
 | `docs/` | Architecture docs and decision records (ADRs) |
 | `scripts/` | Helper scripts |
+
+## Run locally
+```bash
+cp .env.example .env      # create your local settings
+docker compose up -d      # start PostgreSQL (pgvector), Redis and RustFS
+docker compose ps         # check everything is running
+```
+- RustFS console: http://localhost:9001
