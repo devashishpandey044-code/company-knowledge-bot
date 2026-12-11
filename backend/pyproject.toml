@@ -17,6 +17,9 @@ dependencies = [
     "boto3>=1.35",
     "python-multipart>=0.0.18",
     "celery[redis]>=5.4",
+    "pypdf>=5.1",
+    "python-docx>=1.1",
+    "langchain-text-splitters>=0.3",
 ]
 
 [project.optional-dependencies]
@@ -27,6 +30,7 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4.0",
     "testcontainers>=4.8",
+    "fpdf2>=2.8",
 ]
 
 [build-system]

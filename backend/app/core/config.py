@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
     max_upload_mb: int = 25
 
+    # Chunking (sizes in characters)
+    chunk_size_chars: int = 1000
+    chunk_overlap_chars: int = 150
+
 
 @lru_cache
 def get_settings() -> Settings:

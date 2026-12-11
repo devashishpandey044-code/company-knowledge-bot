@@ -6,8 +6,12 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import get_settings
 from app.core.database import set_tenant
+from app.ingestion.chunker import chunk_pages
+from app.ingestion.extractors import ExtractionError, extract_pages
 from app.models import Document, DocumentStatus
+from app.repositories.chunk_repository import add_chunks, delete_chunks_for_document
 from app.repositories.document_repository import get_document
 from app.storage.file_store import FileStore, StorageError
 
@@ -23,12 +27,29 @@ class ProcessingError(Exception):
 
 
 async def _ingest(db: AsyncSession, document: Document, data: bytes) -> None:
-    """The real work. Tasks 12-13 add: extract text -> split into chunks -> embed -> save.
-
-    For now: an integrity check that the stored file is exactly what was uploaded.
-    """
+    """Check the file, extract its text, split it into chunks, and save them."""
     if hashlib.sha256(data).hexdigest() != document.file_hash:
         raise ProcessingError("The stored file does not match the uploaded file")
+
+    try:
+        pages = extract_pages(data, document.content_type)
+    except ExtractionError as exc:
+        raise ProcessingError(str(exc)) from exc
+
+    settings = get_settings()
+    chunks = chunk_pages(pages, settings.chunk_size_chars, settings.chunk_overlap_chars)
+    if not chunks:
+        raise ProcessingError(
+            "No readable text found. Scanned (image-only) PDFs are not supported yet."
+        )
+
+    # Reprocessing replaces the old chunks instead of adding duplicates
+    await delete_chunks_for_document(db, document.org_id, document.id)
+    add_chunks(db, org_id=document.org_id, document_id=document.id, chunks=chunks)
+
+    is_paged = any(page.page_number is not None for page in pages)
+    document.page_count = len(pages) if is_paged else None
+    document.chunk_count = len(chunks)
 
 
 async def process_document(
@@ -65,6 +86,7 @@ async def process_document(
             logger.exception("Unexpected error while processing document %s", document_id)
             return await _mark_failed(db, org_id, document_id, "Unexpected error while processing")
 
+        # Chunks and the "ready" status are saved together in ONE transaction
         document.status = DocumentStatus.READY
         await db.commit()
         return DocumentStatus.READY
@@ -73,7 +95,7 @@ async def process_document(
 async def _mark_failed(
     db: AsyncSession, org_id: uuid.UUID, document_id: uuid.UUID, message: str
 ) -> DocumentStatus:
-    await db.rollback()  # throw away any half-finished work
+    await db.rollback()  # throw away any half-saved chunks
     document = await get_document(db, org_id, document_id)
     if document is not None:
         document.status = DocumentStatus.FAILED
