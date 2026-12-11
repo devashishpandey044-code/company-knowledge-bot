@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 7
 
+    invite_days: int = 7
+
 
 @lru_cache
 def get_settings() -> Settings:

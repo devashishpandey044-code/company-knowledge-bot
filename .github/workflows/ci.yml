@@ -42,8 +42,11 @@ jobs:
       - name: Type-check (mypy)
         run: mypy app
 
-      - name: Run tests (pytest)
-        run: pytest -v
+      - name: Unit tests
+        run: pytest -v -m "not integration"
+
+      - name: Integration tests (real Postgres via testcontainers)
+        run: pytest -v -m integration
 
   # ---------- Job 2: secret scan ----------
   secret-scan:

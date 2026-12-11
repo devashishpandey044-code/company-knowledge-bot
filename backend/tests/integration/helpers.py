@@ -37,3 +37,30 @@ def signup(
 
 def auth_header(access_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token}"}
+
+
+INVITES_URL = "/api/v1/invites"
+ACCEPT_INVITE_URL = "/api/v1/invites/accept"
+MEMBERS_URL = "/api/v1/members"
+
+
+def create_invite(
+    client: TestClient, admin_access_token: str, *, email: str, role: str = "member"
+) -> dict[str, str]:
+    response = client.post(
+        INVITES_URL, json={"email": email, "role": role}, headers=auth_header(admin_access_token)
+    )
+    assert response.status_code == 201, response.text
+    invite: dict[str, str] = response.json()
+    return invite
+
+
+def accept_invite(
+    client: TestClient, token: str, *, full_name: str = "Invited User"
+) -> dict[str, str]:
+    response = client.post(
+        ACCEPT_INVITE_URL, json={"token": token, "password": PASSWORD, "full_name": full_name}
+    )
+    assert response.status_code == 201, response.text
+    tokens: dict[str, str] = response.json()
+    return tokens

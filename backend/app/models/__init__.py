@@ -1,9 +1,10 @@
 """Import every model here so SQLAlchemy and Alembic can find them."""
 
 from app.models.base import Base
+from app.models.invitation import Invitation
 from app.models.membership import Membership, Role
 from app.models.organization import Organization
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
-__all__ = ["Base", "Membership", "Organization", "RefreshToken", "Role", "User"]
+__all__ = ["Base", "Invitation", "Membership", "Organization", "RefreshToken", "Role", "User"]
