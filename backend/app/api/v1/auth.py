@@ -1,9 +1,15 @@
 """Authentication endpoints."""
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.core.database import DbSession
 from app.core.deps import CurrentMemberDep
+from app.core.rate_limit import (
+    clear_login_failures,
+    ensure_login_not_locked,
+    limit_auth_requests_per_ip,
+    record_login_failure,
+)
 from app.schemas.auth import (
     LoginRequest,
     MeResponse,
@@ -15,8 +21,15 @@ from app.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+rate_limited = [Depends(limit_auth_requests_per_ip)]
 
-@router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/signup",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=rate_limited,
+)
 async def signup(data: SignupRequest, db: DbSession) -> TokenResponse:
     """Create a user, their organization (as owner), and log them in."""
     try:
@@ -27,18 +40,22 @@ async def signup(data: SignupRequest, db: DbSession) -> TokenResponse:
         ) from None
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login(data: LoginRequest, db: DbSession) -> TokenResponse:
-    """Log in with email and password."""
+@router.post("/login", response_model=TokenResponse, dependencies=rate_limited)
+async def login(data: LoginRequest, db: DbSession, request: Request) -> TokenResponse:
+    """Log in with email and password. Too many failures lock the account for a while."""
+    await ensure_login_not_locked(request, data.email)
     try:
-        return await auth_service.login(db, data)
+        tokens = await auth_service.login(db, data)
     except auth_service.InvalidCredentialsError:
+        await record_login_failure(request, data.email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         ) from None
+    await clear_login_failures(request, data.email)
+    return tokens
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=TokenResponse, dependencies=rate_limited)
 async def refresh(data: RefreshRequest, db: DbSession) -> TokenResponse:
     """Swap a refresh token for a new token pair (the old refresh token stops working)."""
     try:

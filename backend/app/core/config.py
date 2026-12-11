@@ -32,6 +32,12 @@ class Settings(BaseSettings):
 
     invite_days: int = 7
 
+    # Rate limiting
+    rate_limit_enabled: bool = True
+    auth_requests_per_ip_per_minute: int = 30
+    login_max_failures: int = 5
+    login_lockout_seconds: int = 900  # 15 minutes
+
 
 @lru_cache
 def get_settings() -> Settings:
