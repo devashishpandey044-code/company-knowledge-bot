@@ -35,3 +35,4 @@ Thumbs.db
 # --- Big generated outputs ---
 evals/reports/*.html
 loadtests/results/*.csv
+.cache/

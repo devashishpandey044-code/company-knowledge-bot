@@ -16,7 +16,12 @@ async def delete_chunks_for_document(
 
 
 def add_chunks(
-    db: AsyncSession, *, org_id: uuid.UUID, document_id: uuid.UUID, chunks: list[TextChunk]
+    db: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    document_id: uuid.UUID,
+    chunks: list[TextChunk],
+    embeddings: list[list[float]],
 ) -> None:
     db.add_all(
         Chunk(
@@ -26,8 +31,9 @@ def add_chunks(
             page_number=chunk.page_number,
             content=chunk.content,
             char_count=len(chunk.content),
+            embedding=embedding,
         )
-        for chunk in chunks
+        for chunk, embedding in zip(chunks, embeddings, strict=True)
     )
 
 

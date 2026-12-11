@@ -2,10 +2,14 @@
 
 import uuid
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
+
+# bge-small-en-v1.5 turns any text into a list of 384 numbers
+EMBEDDING_DIM = 384
 
 
 class Chunk(TimestampMixin, Base):
@@ -25,3 +29,7 @@ class Chunk(TimestampMixin, Base):
     page_number: Mapped[int | None] = mapped_column(Integer, default=None)  # None for DOCX/TXT
     content: Mapped[str] = mapped_column(Text)
     char_count: Mapped[int] = mapped_column(Integer)
+    # deferred=True: vectors are big, so only load them when explicitly needed
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(EMBEDDING_DIM), default=None, deferred=True
+    )
