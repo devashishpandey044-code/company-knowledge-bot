@@ -18,13 +18,15 @@ logger = logging.getLogger(__name__)
 
 
 class StorageError(Exception):
-    """File storage is unreachable or refused the operation."""
+    """File storage is unreachable, refused the operation, or the file is missing."""
 
 
 class FileStore(Protocol):
     """What any file storage must be able to do. The app only depends on this."""
 
     async def save(self, key: str, data: bytes, content_type: str) -> None: ...
+
+    async def load(self, key: str) -> bytes: ...
 
     async def delete(self, key: str) -> None: ...
 
@@ -62,12 +64,23 @@ class S3FileStore:
                 Bucket=self._bucket, Key=key, Body=data, ContentType=content_type
             )
 
+    def _get(self, key: str) -> bytes:
+        response = self._client.get_object(Bucket=self._bucket, Key=key)
+        data: bytes = response["Body"].read()
+        return data
+
     async def save(self, key: str, data: bytes, content_type: str) -> None:
         try:
             # boto3 is blocking, so run it in a thread to keep the app responsive
             await asyncio.to_thread(self._put, key, data, content_type)
         except (BotoCoreError, ClientError) as exc:
             logger.exception("Could not save a file to storage")
+            raise StorageError(str(exc)) from exc
+
+    async def load(self, key: str) -> bytes:
+        try:
+            return await asyncio.to_thread(self._get, key)
+        except (BotoCoreError, ClientError) as exc:
             raise StorageError(str(exc)) from exc
 
     async def delete(self, key: str) -> None:

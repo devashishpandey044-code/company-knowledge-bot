@@ -1,4 +1,4 @@
-"""Document logic: validate uploads, store files, list and delete documents."""
+"""Document logic: validate uploads, store files, queue processing, list and delete."""
 
 import hashlib
 import logging
@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import Document
+from app.models import Document, DocumentStatus
 from app.repositories.document_repository import (
     add_document,
     get_document,
@@ -20,6 +20,7 @@ from app.repositories.document_repository import (
 )
 from app.schemas.documents import DocumentResponse
 from app.storage.file_store import FileStore, StorageError
+from app.workers.queue import DocumentQueue
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,10 @@ class DuplicateDocumentError(Exception):
 
 class DocumentNotFoundError(Exception):
     """No such document in this organization."""
+
+
+class DocumentBusyError(Exception):
+    """The document is being processed right now."""
 
 
 def safe_filename(filename: str) -> str:
@@ -85,6 +90,7 @@ def validate_upload(filename: str, data: bytes, max_bytes: int) -> tuple[str, st
 async def upload_document(
     db: AsyncSession,
     store: FileStore,
+    queue: DocumentQueue,
     *,
     org_id: uuid.UUID,
     uploaded_by: uuid.UUID,
@@ -122,6 +128,22 @@ async def upload_document(
         raise DuplicateDocumentError from exc
 
     await db.refresh(document)  # load values the database filled in (created_at)
+    await queue.enqueue(document.id, org_id)  # hand it to the background worker
+    return DocumentResponse.model_validate(document)
+
+
+async def reprocess_org_document(
+    db: AsyncSession, queue: DocumentQueue, org_id: uuid.UUID, document_id: uuid.UUID
+) -> DocumentResponse:
+    """Put a document back in line (e.g. after it failed, or the queue was down)."""
+    document = await _get_or_raise(db, org_id, document_id)
+    if document.status == DocumentStatus.PROCESSING:
+        raise DocumentBusyError
+    document.status = DocumentStatus.QUEUED
+    document.error_message = None
+    await db.commit()
+    await db.refresh(document)
+    await queue.enqueue(document.id, org_id)
     return DocumentResponse.model_validate(document)
 
 
