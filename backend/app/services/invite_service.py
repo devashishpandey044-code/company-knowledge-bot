@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.database import enable_system_access
 from app.core.invite_tokens import generate_invite_token, hash_token
 from app.core.security import hash_password
 from app.models import Role
@@ -49,6 +50,7 @@ async def create_invite(
 
 
 async def accept_invite(db: AsyncSession, data: InviteAcceptRequest) -> TokenResponse:
+    await enable_system_access(db)  # find the invite before we know its organization
     invitation = await get_invitation_by_token_hash(db, hash_token(data.token))
     now = datetime.now(UTC)
 

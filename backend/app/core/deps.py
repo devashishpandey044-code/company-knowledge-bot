@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.database import DbSession
+from app.core.database import DbSession, set_tenant
 from app.core.security import InvalidTokenError, decode_token
 from app.models import Membership, Role, User
 from app.repositories.organization_repository import get_membership
@@ -53,6 +53,9 @@ async def get_current_member(
         org_id = uuid.UUID(payload["org"])  # org_id ALWAYS comes from the signed token
     except (InvalidTokenError, KeyError, ValueError):
         raise _unauthorized() from None
+
+    # From here on, the database itself only shows this organization's rows
+    await set_tenant(db, org_id)
 
     user = await get_user_by_id(db, user_id)
     membership = await get_membership(db, user_id, org_id)

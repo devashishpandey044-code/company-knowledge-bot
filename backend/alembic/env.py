@@ -23,7 +23,7 @@ if config.config_file_name is not None:
 from app.core.config import get_settings  # noqa: E402
 from app.models import Base  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+config.set_main_option("sqlalchemy.url", get_settings().migrations_database_url)
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
