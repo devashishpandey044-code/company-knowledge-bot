@@ -42,7 +42,14 @@ def test_expired_token_is_rejected() -> None:
         decode_token(token, expected_type="access")
 
 
+def test_refresh_token_returns_its_id_and_expiry() -> None:
+    token, jti, expires_at = create_refresh_token(uuid.uuid4(), uuid.uuid4())
+    payload = decode_token(token, expected_type="refresh")
+    assert payload["jti"] == jti
+    assert expires_at is not None
+
+
 def test_refresh_token_cannot_be_used_as_access_token() -> None:
-    token = create_refresh_token(uuid.uuid4(), uuid.uuid4())
+    token, _, _ = create_refresh_token(uuid.uuid4(), uuid.uuid4())
     with pytest.raises(InvalidTokenError):
         decode_token(token, expected_type="access")
