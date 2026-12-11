@@ -32,31 +32,32 @@ class InvalidTokenError(Exception):
     """Raised when a token is expired, fake or the wrong type."""
 
 
-def _create_token(claims: dict[str, Any], expires_delta: timedelta) -> str:
+def _create_token(claims: dict[str, Any], expires_delta: timedelta) -> tuple[str, str, datetime]:
+    """Create a signed token. Returns (token, jti, expires_at)."""
     settings = get_settings()
     now = datetime.now(UTC)
-    payload = {
-        **claims,
-        "iat": now,
-        "exp": now + expires_delta,
-        "jti": uuid.uuid4().hex,
-    }
-    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    jti = uuid.uuid4().hex
+    expires_at = now + expires_delta
+    payload = {**claims, "iat": now, "exp": expires_at, "jti": jti}
+    token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return token, jti, expires_at
 
 
 def create_access_token(
     user_id: uuid.UUID, org_id: uuid.UUID, role: str, expires_delta: timedelta | None = None
 ) -> str:
     settings = get_settings()
-    return _create_token(
+    token, _, _ = _create_token(
         {"sub": str(user_id), "org": str(org_id), "role": role, "type": "access"},
         expires_delta or timedelta(minutes=settings.access_token_minutes),
     )
+    return token
 
 
 def create_refresh_token(
     user_id: uuid.UUID, org_id: uuid.UUID, expires_delta: timedelta | None = None
-) -> str:
+) -> tuple[str, str, datetime]:
+    """Returns (token, jti, expires_at). The jti is saved so the token can be revoked."""
     settings = get_settings()
     return _create_token(
         {"sub": str(user_id), "org": str(org_id), "type": "refresh"},
