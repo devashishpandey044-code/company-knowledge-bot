@@ -1,9 +1,10 @@
 """Invite endpoints."""
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.database import DbSession
 from app.core.deps import AdminMember
+from app.core.rate_limit import limit_auth_requests_per_ip
 from app.schemas.auth import TokenResponse
 from app.schemas.invites import InviteAcceptRequest, InviteCreateRequest, InviteResponse
 from app.services import invite_service
@@ -22,7 +23,12 @@ async def create_invite(
     )
 
 
-@router.post("/accept", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/accept",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_auth_requests_per_ip)],
+)
 async def accept_invite(data: InviteAcceptRequest, db: DbSession) -> TokenResponse:
     """Accept an invite: create the account, join the organization, and log in."""
     try:

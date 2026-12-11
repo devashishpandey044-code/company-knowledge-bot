@@ -1,4 +1,4 @@
-"""Integration test setup: a real, throwaway Postgres for the whole test run."""
+"""Integration test setup: a real, throwaway Postgres and Redis for the whole test run."""
 
 import os
 from collections.abc import AsyncIterator, Iterator
@@ -12,6 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.postgres import PostgresContainer
+from testcontainers.redis import RedisContainer
 
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -51,8 +52,20 @@ def database_url() -> Iterator[str]:
 
 
 @pytest.fixture(scope="session")
-def client(database_url: str) -> Iterator[TestClient]:
-    """A test client whose requests use the throwaway database."""
+def redis_url() -> Iterator[str]:
+    """Start a throwaway Redis for the rate limiter."""
+    with RedisContainer("redis:7-alpine") as redis_container:
+        host = redis_container.get_container_host_ip()
+        port = redis_container.get_exposed_port(6379)
+        url = f"redis://{host}:{port}/0"
+        os.environ["REDIS_URL"] = url
+        get_settings.cache_clear()
+        yield url
+
+
+@pytest.fixture(scope="session")
+def client(database_url: str, redis_url: str) -> Iterator[TestClient]:
+    """A test client whose requests use the throwaway database and Redis."""
     engine = create_async_engine(database_url, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -61,6 +74,6 @@ def client(database_url: str) -> Iterator[TestClient]:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
+    with TestClient(app) as test_client:  # "with" runs the lifespan, which connects to Redis
         yield test_client
     app.dependency_overrides.clear()
