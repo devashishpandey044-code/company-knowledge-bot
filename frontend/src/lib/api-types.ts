@@ -37,3 +37,32 @@ export interface Usage {
   remaining: number;
   resets_in_seconds: number;
 }
+
+export interface Citation {
+  number: number;
+  chunk_id: string;
+  document_id: string;
+  filename: string;
+  page_number: number | null;
+  snippet: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations: Citation[];
+  answered: boolean | null;
+  created_at: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ChatMessage[];
+}

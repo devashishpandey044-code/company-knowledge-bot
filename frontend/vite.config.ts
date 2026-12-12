@@ -19,6 +19,10 @@ export default defineConfig({
               name: "react",
               test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
             },
+            {
+              name: "markdown",
+              test: /node_modules[\\/](react-markdown|remark-|micromark|mdast-|hast-|unist-|unified|vfile)/,
+            },
             { name: "vendor", test: /node_modules[\\/]/ },
           ],
         },

@@ -1,4 +1,4 @@
-import { FileText, Menu, X } from "lucide-react";
+import { FileText, Menu, MessageSquare, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
@@ -11,7 +11,10 @@ import { Logo } from "./logo";
 import { UsageMeter } from "./usage-meter";
 import { UserMenu } from "./user-menu";
 
-const navigation = [{ to: "/documents", label: "Documents", icon: FileText }];
+const navigation = [
+  { to: "/chat", label: "Chat", icon: MessageSquare },
+  { to: "/documents", label: "Documents", icon: FileText },
+];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
@@ -92,9 +95,7 @@ export function AppShell() {
       </header>
 
       <main className="min-w-0">
-        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
-          <Outlet />
-        </div>
+        <Outlet />
       </main>
     </div>
   );
