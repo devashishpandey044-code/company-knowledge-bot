@@ -34,3 +34,28 @@ def add_invitation(
 async def get_invitation_by_token_hash(db: AsyncSession, token_hash: str) -> Invitation | None:
     result = await db.execute(select(Invitation).where(Invitation.token_hash == token_hash))
     return result.scalar_one_or_none()
+
+
+async def list_pending_invitations(
+    db: AsyncSession, org_id: uuid.UUID, now: datetime
+) -> list[Invitation]:
+    """Invites in ONE organization that are not yet accepted and not expired."""
+    result = await db.execute(
+        select(Invitation)
+        .where(
+            Invitation.org_id == org_id,
+            Invitation.accepted_at.is_(None),
+            Invitation.expires_at > now,
+        )
+        .order_by(Invitation.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def get_invitation(
+    db: AsyncSession, org_id: uuid.UUID, invitation_id: uuid.UUID
+) -> Invitation | None:
+    result = await db.execute(
+        select(Invitation).where(Invitation.id == invitation_id, Invitation.org_id == org_id)
+    )
+    return result.scalar_one_or_none()

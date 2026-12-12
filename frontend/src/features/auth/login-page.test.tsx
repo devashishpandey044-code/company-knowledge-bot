@@ -14,6 +14,7 @@ function renderLogin(login: AuthContextValue["login"]) {
     user: null,
     login,
     signup: vi.fn(),
+    acceptInvite: vi.fn(),
     logout: vi.fn(),
   };
   const router = createMemoryRouter(

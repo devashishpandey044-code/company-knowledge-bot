@@ -4,13 +4,17 @@ import { Toaster } from "sonner";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { NotFoundPage } from "@/components/layout/not-found-page";
+import { RouteErrorPage } from "@/components/layout/route-error-page";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/features/auth/auth-provider";
+import { AcceptInvitePage } from "@/features/auth/accept-invite-page";
 import { LoginPage } from "@/features/auth/login-page";
 import { RedirectIfAuthenticated, RequireAuth } from "@/features/auth/require-auth";
 import { SignupPage } from "@/features/auth/signup-page";
 import { ChatPage } from "@/features/chat/chat-page";
 import { DocumentsPage } from "@/features/documents/documents-page";
+import { OverviewPage } from "@/features/overview/overview-page";
+import { TeamPage } from "@/features/team/team-page";
 import { ApiError } from "@/lib/api-client";
 import { useTheme } from "@/lib/theme";
 
@@ -29,27 +33,37 @@ const queryClient = new QueryClient({
 
 const router = createBrowserRouter([
   {
-    element: <RedirectIfAuthenticated />,
-    children: [
-      { path: "/login", element: <LoginPage /> },
-      { path: "/signup", element: <SignupPage /> },
-    ],
-  },
-  {
-    element: <RequireAuth />,
+    // One error screen for every page, instead of React Router's developer message
+    errorElement: <RouteErrorPage />,
     children: [
       {
-        element: <AppShell />,
+        element: <RedirectIfAuthenticated />,
         children: [
-          { index: true, element: <Navigate to="/chat" replace /> },
-          // One route for "/chat" and "/chat/:id", so starting a chat doesn't reload the page
-          { path: "/chat/:conversationId?", element: <ChatPage /> },
-          { path: "/documents", element: <DocumentsPage /> },
+          { path: "/login", element: <LoginPage /> },
+          { path: "/signup", element: <SignupPage /> },
         ],
       },
+      // Invite links work whether or not someone is signed in on this browser
+      { path: "/invite", element: <AcceptInvitePage /> },
+      {
+        element: <RequireAuth />,
+        children: [
+          {
+            element: <AppShell />,
+            children: [
+              { index: true, element: <Navigate to="/overview" replace /> },
+              { path: "/overview", element: <OverviewPage /> },
+              // One route for "/chat" and "/chat/:id", so starting a chat doesn't reload the page
+              { path: "/chat/:conversationId?", element: <ChatPage /> },
+              { path: "/documents", element: <DocumentsPage /> },
+              { path: "/team", element: <TeamPage /> },
+            ],
+          },
+        ],
+      },
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
-  { path: "*", element: <NotFoundPage /> },
 ]);
 
 function ThemedToaster() {

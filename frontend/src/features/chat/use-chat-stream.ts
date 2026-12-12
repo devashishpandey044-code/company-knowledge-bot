@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api-client";
 import type { ChatMessage, Citation, ConversationDetail } from "@/lib/api-types";
+import { usageKey } from "@/lib/use-usage";
 
 import { conversationKey, conversationsKey, streamMessage } from "./chat-api";
 
@@ -98,7 +99,7 @@ export function useChatStream() {
           );
         }
       } finally {
-        void queryClient.invalidateQueries({ queryKey: ["usage"] });
+        void queryClient.invalidateQueries({ queryKey: usageKey });
       }
     },
     [queryClient],
