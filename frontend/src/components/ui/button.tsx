@@ -42,16 +42,25 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const Component = asChild ? Slot.Root : "button";
+  const classes = cn(buttonVariants({ variant, size }), className);
+  if (asChild) {
+    // Slot passes the button styles to its ONE child (for example a <Link>), so nothing else
+    // (like the loading spinner) may be rendered next to it
+    return (
+      <Slot.Root className={classes} {...props}>
+        {children}
+      </Slot.Root>
+    );
+  }
   return (
-    <Component
-      className={cn(buttonVariants({ variant, size }), className)}
+    <button
+      className={classes}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}
     >
       {loading && <Loader2 className="animate-spin" aria-hidden />}
       {children}
-    </Component>
+    </button>
   );
 }

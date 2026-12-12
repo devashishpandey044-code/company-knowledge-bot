@@ -1,4 +1,4 @@
-"""Invite logic: create an invite, accept an invite."""
+"""Invite logic: create, list, preview, revoke and accept invites."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,17 +10,32 @@ from app.core.config import get_settings
 from app.core.database import enable_system_access
 from app.core.invite_tokens import generate_invite_token, hash_token
 from app.core.security import hash_password
-from app.models import Role
-from app.repositories.invitation_repository import add_invitation, get_invitation_by_token_hash
-from app.repositories.organization_repository import add_membership_to_org
+from app.models import Invitation, Role
+from app.repositories.invitation_repository import (
+    add_invitation,
+    get_invitation,
+    get_invitation_by_token_hash,
+    list_pending_invitations,
+)
+from app.repositories.organization_repository import add_membership_to_org, get_organization
 from app.repositories.user_repository import add_user, get_user_by_email
 from app.schemas.auth import TokenResponse
-from app.schemas.invites import InviteAcceptRequest, InviteCreateRequest, InviteResponse
+from app.schemas.invites import (
+    InviteAcceptRequest,
+    InviteCreateRequest,
+    InvitePreviewResponse,
+    InviteResponse,
+    PendingInviteResponse,
+)
 from app.services.auth_service import EmailAlreadyRegisteredError, issue_tokens
 
 
 class InvalidInviteError(Exception):
-    """The invite token is unknown, already used or expired."""
+    """The invite token is unknown, already used, revoked or expired."""
+
+
+class InviteNotFoundError(Exception):
+    """No pending invite with this id in the caller's organization."""
 
 
 async def create_invite(
@@ -49,13 +64,54 @@ async def create_invite(
     )
 
 
-async def accept_invite(db: AsyncSession, data: InviteAcceptRequest) -> TokenResponse:
-    await enable_system_access(db)  # find the invite before we know its organization
-    invitation = await get_invitation_by_token_hash(db, hash_token(data.token))
-    now = datetime.now(UTC)
+async def list_pending_invites(db: AsyncSession, org_id: uuid.UUID) -> list[PendingInviteResponse]:
+    invitations = await list_pending_invitations(db, org_id, datetime.now(UTC))
+    return [
+        PendingInviteResponse(
+            invite_id=invitation.id,
+            email=invitation.email,
+            role=invitation.role.value,
+            created_at=invitation.created_at,
+            expires_at=invitation.expires_at,
+        )
+        for invitation in invitations
+    ]
 
-    if invitation is None or invitation.accepted_at is not None or invitation.expires_at <= now:
+
+async def revoke_invite(db: AsyncSession, org_id: uuid.UUID, invite_id: uuid.UUID) -> None:
+    invitation = await get_invitation(db, org_id, invite_id)
+    if invitation is None or invitation.accepted_at is not None:
+        raise InviteNotFoundError
+    await db.delete(invitation)  # the link stops working immediately
+    await db.commit()
+
+
+async def _usable_invitation(db: AsyncSession, token: str) -> Invitation:
+    await enable_system_access(db)  # find the invite before we know its organization
+    invitation = await get_invitation_by_token_hash(db, hash_token(token))
+    if (
+        invitation is None
+        or invitation.accepted_at is not None
+        or invitation.expires_at <= datetime.now(UTC)
+    ):
         raise InvalidInviteError
+    return invitation
+
+
+async def preview_invite(db: AsyncSession, token: str) -> InvitePreviewResponse:
+    """What the invite page shows before accepting: which company, which email, which role."""
+    invitation = await _usable_invitation(db, token)
+    organization = await get_organization(db, invitation.org_id)
+    return InvitePreviewResponse(
+        organization_name=organization.name if organization else "",
+        email=invitation.email,
+        role=invitation.role.value,
+        expires_at=invitation.expires_at,
+    )
+
+
+async def accept_invite(db: AsyncSession, data: InviteAcceptRequest) -> TokenResponse:
+    invitation = await _usable_invitation(db, data.token)
 
     if await get_user_by_email(db, invitation.email) is not None:
         raise EmailAlreadyRegisteredError
@@ -67,7 +123,7 @@ async def accept_invite(db: AsyncSession, data: InviteAcceptRequest) -> TokenRes
         full_name=data.full_name,
     )
     add_membership_to_org(db, user=user, org_id=invitation.org_id, role=invitation.role)
-    invitation.accepted_at = now  # one-time use
+    invitation.accepted_at = datetime.now(UTC)  # one-time use
 
     try:
         await db.flush()

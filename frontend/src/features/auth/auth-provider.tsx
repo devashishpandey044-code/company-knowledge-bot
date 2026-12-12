@@ -10,7 +10,12 @@ import {
 } from "@/lib/api-client";
 import type { Me, TokenResponse } from "@/lib/api-types";
 
-import { AuthContext, type AuthContextValue, type SignupInput } from "./auth-context";
+import {
+  AuthContext,
+  type AcceptInviteInput,
+  type AuthContextValue,
+  type SignupInput,
+} from "./auth-context";
 
 type State = Pick<AuthContextValue, "status" | "user">;
 
@@ -78,6 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         await startSession(tokens);
       },
+      acceptInvite: async (input: AcceptInviteInput) => {
+        const tokens = await api<TokenResponse>("/invites/accept", {
+          method: "POST",
+          json: input,
+          anonymous: true,
+        });
+        queryClient.clear(); // someone else may have been signed in on this browser
+        await startSession(tokens);
+      },
       logout: async () => {
         try {
           await api("/auth/logout", { method: "POST", anonymous: true });
@@ -86,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [state, startSession, endSession],
+    [state, startSession, endSession, queryClient],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

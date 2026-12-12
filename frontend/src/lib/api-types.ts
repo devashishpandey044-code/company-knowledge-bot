@@ -66,3 +66,36 @@ export interface ChatMessage {
 export interface ConversationDetail extends ConversationSummary {
   messages: ChatMessage[];
 }
+
+export interface Member {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  joined_at: string;
+}
+
+export type AssignableRole = Exclude<Role, "owner">;
+
+export interface CreatedInvite {
+  invite_id: string;
+  email: string;
+  role: AssignableRole;
+  token: string;
+  expires_at: string;
+}
+
+export interface PendingInvite {
+  invite_id: string;
+  email: string;
+  role: AssignableRole;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface InvitePreview {
+  organization_name: string;
+  email: string;
+  role: AssignableRole;
+  expires_at: string;
+}

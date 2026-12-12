@@ -1,4 +1,4 @@
-import { FileText, Menu, MessageSquare, X } from "lucide-react";
+import { FileText, LayoutDashboard, Menu, MessageSquare, Users, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
@@ -12,8 +12,10 @@ import { UsageMeter } from "./usage-meter";
 import { UserMenu } from "./user-menu";
 
 const navigation = [
+  { to: "/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/chat", label: "Chat", icon: MessageSquare },
   { to: "/documents", label: "Documents", icon: FileText },
+  { to: "/team", label: "Team", icon: Users },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

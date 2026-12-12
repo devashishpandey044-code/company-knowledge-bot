@@ -36,7 +36,7 @@ Measured on a golden dataset of 24 questions about a fictional company
 | Answers citing the correct document | **20/20** |
 | Honest "I don't know" for questions the documents can't answer | **4/4** |
 | Overall pass rate: prompt v2 → prompt v3 (improvement found by the evaluation) | **88% → 100%** |
-| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **133 + 22** |
+| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **149 + 34** |
 
 ## Features
 
@@ -48,7 +48,9 @@ Measured on a golden dataset of 24 questions about a fictional company
 - **Streaming** answers over Server-Sent Events, with private saved **chat history**
 
 **Multi-company SaaS foundations**
-- Organizations, roles (owner / admin / member) and email **invites**
+- Organizations, roles (owner / admin / member) and secure one-time **invite links**
+- Team management: pending invites, revoke, change roles, remove people (the owner is
+  protected, nobody can change their own role, removed people are signed out everywhere)
 - JWT access tokens + rotating refresh tokens with **reuse detection**
 - **PostgreSQL Row-Level Security**: the app connects as a non-superuser and every query is
   limited to one company by the database (fails closed)
@@ -65,6 +67,10 @@ Measured on a golden dataset of 24 questions about a fictional company
   drag-and-drop upload (with progress), live processing status, search and filters
 - Chat with answers that stream in word by word, numbered source chips that open the exact
   passage, a sources list, honest "not found" replies, a stop button and private chat history
+- Overview dashboard: today's AI usage against the company limit, documents by status, team
+  size and a getting-started checklist for new workspaces
+- Team page: invite people with a link that is shown once (the secret sits after `#`, so it
+  never reaches server logs), revoke invites, change roles and remove people
 - Accessible components (Radix UI), light and dark themes, responsive down to phones
 - Access token kept only in memory; refresh token in an **httpOnly, SameSite=Strict cookie**,
   refreshed once and retried automatically when a request gets 401
@@ -172,7 +178,7 @@ Open **http://localhost:5173**, create a workspace, and upload the sample files 
 ```bash
 cd frontend && npm test && cd ..             # web app tests (Vitest)
 cd backend
-pytest -v                                    # all 133 backend tests (Docker must be running)
+pytest -v                                    # all 149 backend tests (Docker must be running)
 python -m evaluation.retrieval_eval          # retrieval scores (no LLM needed)
 python -m evaluation.answer_eval             # answer scores with the real LLM (~8 minutes)
 ```
@@ -182,7 +188,8 @@ python -m evaluation.answer_eval             # answer scores with the real LLM (
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v1/auth/signup`, `/login`, `/refresh`, `/logout`, `GET /me` | Accounts and tokens |
-| `POST /api/v1/invites`, `/invites/accept`, `GET /members` | Teams and roles |
+| `POST /api/v1/invites`, `GET`, `DELETE /{id}`, `/invites/preview`, `/invites/accept` | Invites |
+| `GET /api/v1/members`, `PATCH /{user_id}`, `DELETE /{user_id}` | Team members and roles |
 | `POST /api/v1/documents`, `GET`, `DELETE`, `/{id}/reprocess`, `/{id}/chunks` | Documents |
 | `POST /api/v1/search` | Semantic search over your company's documents |
 | `POST /api/v1/ask` | One question, one cited answer |
@@ -233,7 +240,7 @@ infra/             database init script (monitoring config planned)
 
 - [x] Web app foundation: sign-in, sign-up, documents with upload and live status
 - [x] Chat in the web app with streamed answers and clickable citations
-- [ ] Team management (invites, roles) and a usage dashboard
+- [x] Team management (invites, roles) and an overview dashboard
 - [ ] Deployment with a public demo
 - [ ] Observability: tracing (LangSmith), metrics and dashboards (Prometheus, Grafana)
 - [ ] Hybrid search (keyword + vector) and re-ranking

@@ -9,11 +9,18 @@ export interface SignupInput {
   password: string;
 }
 
+export interface AcceptInviteInput {
+  token: string;
+  full_name: string;
+  password: string;
+}
+
 export interface AuthContextValue {
   status: "loading" | "authenticated" | "anonymous";
   user: Me | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (input: SignupInput) => Promise<void>;
+  acceptInvite: (input: AcceptInviteInput) => Promise<void>;
   logout: () => Promise<void>;
 }
 
