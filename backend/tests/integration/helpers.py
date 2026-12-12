@@ -1,5 +1,6 @@
 """Small helpers shared by integration tests."""
 
+import json
 import uuid
 from typing import Any
 
@@ -88,3 +89,15 @@ def upload(
         files={"file": (filename, body, content_type)},
         headers=auth_header(access_token),
     )
+
+
+CONVERSATIONS_URL = "/api/v1/conversations"
+
+
+def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
+    """Turn a Server-Sent Events stream back into (event, data) pairs."""
+    events: list[tuple[str, dict[str, Any]]] = []
+    for block in text.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((fields["event"], json.loads(fields["data"])))
+    return events
