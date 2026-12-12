@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_cache_dir: str = str(ROOT_DIR / ".cache" / "fastembed")
 
+    # LLM through LiteLLM. Model names change often: check your provider's model list.
+    llm_model: str = "groq/openai/gpt-oss-20b"
+    llm_api_key: str = ""
+    llm_fallback_model: str = ""  # optional second provider, used if the first one fails
+    llm_fallback_api_key: str = ""
+    llm_timeout_seconds: float = 30
+    llm_max_retries: int = 2
+    llm_max_tokens: int = 1500
+    answer_top_k: int = 6  # how many chunks to give the LLM
+
 
 @lru_cache
 def get_settings() -> Settings:

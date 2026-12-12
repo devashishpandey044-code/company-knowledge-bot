@@ -16,11 +16,17 @@ from testcontainers.redis import RedisContainer
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.llm_gateway.client import get_llm
 from app.main import app
 from app.retrieval.embedder import get_embedder
 from app.storage.file_store import get_file_store
 from app.workers.queue import get_document_queue
-from tests.integration.fakes import FakeDocumentQueue, FakeEmbedder, InMemoryFileStore
+from tests.integration.fakes import (
+    FakeChatLLM,
+    FakeDocumentQueue,
+    FakeEmbedder,
+    InMemoryFileStore,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 APP_DB_PASSWORD = "kb_app_test_password"
@@ -86,14 +92,21 @@ def embedder() -> FakeEmbedder:
 
 
 @pytest.fixture(scope="session")
+def llm() -> FakeChatLLM:
+    """Fake LLM, so tests never call a real (paid, slow, unpredictable) model."""
+    return FakeChatLLM()
+
+
+@pytest.fixture(scope="session")
 def client(
     database_url: str,
     redis_url: str,
     file_store: InMemoryFileStore,
     document_queue: FakeDocumentQueue,
     embedder: FakeEmbedder,
+    llm: FakeChatLLM,
 ) -> Iterator[TestClient]:
-    """A test client using the throwaway database and Redis, plus fake storage/queue/model."""
+    """A test client using throwaway Postgres/Redis and fake storage, queue, model and LLM."""
     engine = create_async_engine(database_url, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -105,6 +118,7 @@ def client(
     app.dependency_overrides[get_file_store] = lambda: file_store
     app.dependency_overrides[get_document_queue] = lambda: document_queue
     app.dependency_overrides[get_embedder] = lambda: embedder
+    app.dependency_overrides[get_llm] = lambda: llm
     with TestClient(app) as test_client:  # "with" runs the lifespan, which connects to Redis
         yield test_client
     app.dependency_overrides.clear()

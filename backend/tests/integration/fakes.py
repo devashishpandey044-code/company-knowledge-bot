@@ -61,3 +61,20 @@ class FakeEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         return self._vector(text)
+
+
+class FakeChatLLM:
+    """Records every prompt and returns a fixed answer (or fails, to test outages)."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[dict[str, str]]] = []
+        self.answer = "According to the documents, the answer is in the first source [1]."
+        self.fail = False
+
+    async def complete(self, messages: list[dict[str, str]]) -> str:
+        self.calls.append(messages)
+        if self.fail:
+            from app.llm_gateway.client import LLMError
+
+            raise LLMError("Simulated outage")
+        return self.answer
