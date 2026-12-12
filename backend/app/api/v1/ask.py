@@ -1,10 +1,11 @@
 """Ask endpoint: questions answered from YOUR company's documents, with citations."""
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.database import DbSession
 from app.core.deps import CurrentMemberDep
 from app.llm_gateway.client import LLMDep, LLMError
+from app.quotas.ai_limits import enforce_ai_limits
 from app.retrieval.embedder import EmbedderDep
 from app.schemas.ask import AskRequest, AskResponse
 from app.services import ask_service
@@ -12,7 +13,7 @@ from app.services import ask_service
 router = APIRouter(prefix="/ask", tags=["ask"])
 
 
-@router.post("", response_model=AskResponse)
+@router.post("", response_model=AskResponse, dependencies=[Depends(enforce_ai_limits)])
 async def ask(
     data: AskRequest,
     member: CurrentMemberDep,

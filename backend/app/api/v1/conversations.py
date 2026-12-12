@@ -2,13 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.api.sse import format_sse
 from app.core.database import DbSession
 from app.core.deps import CurrentMemberDep
 from app.llm_gateway.client import LLMDep
+from app.quotas.ai_limits import enforce_ai_limits
 from app.retrieval.embedder import EmbedderDep
 from app.schemas.ask import AskRequest
 from app.schemas.chat import ConversationCreate, ConversationDetail, ConversationResponse
@@ -64,6 +65,7 @@ async def delete_conversation(
     "/{conversation_id}/messages",
     response_class=StreamingResponse,
     responses={200: {"content": {"text/event-stream": {}}, "description": "A live stream"}},
+    dependencies=[Depends(enforce_ai_limits)],
 )
 async def send_message(
     conversation_id: uuid.UUID,
