@@ -1,29 +1,207 @@
 # Company Knowledge Bot
+
 [![CI](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-Production-grade multi-tenant RAG platform: companies upload their documents, employees ask questions and get answers with citations.
+A **multi-tenant RAG (Retrieval-Augmented Generation) platform**. Companies upload their
+documents; employees ask questions in a chat and get **streamed answers with citations** to
+the exact file and page, or an honest **"I don't know"** when the documents don't say.
 
-**Status:** 🚧 In active development (Week 1: foundation)
+Every company's data is isolated **inside the database itself** (PostgreSQL Row-Level
+Security), and answer quality is **measured on every pull request**.
+
+## Results
+
+Measured on a golden dataset of 24 questions about a fictional company
+([details](evals/reports/answer_eval_latest.md)):
+
+| What is measured | Result |
+|---|---|
+| Retrieval: right passage in the top 3 (hit@3), checked in CI on every PR | **0.95** |
+| Retrieval: Mean Reciprocal Rank (MRR) | **0.91** |
+| Answers with the correct facts | **20/20** |
+| Answers citing the correct document | **20/20** |
+| Honest "I don't know" for questions the documents can't answer | **4/4** |
+| Overall pass rate: prompt v2 → prompt v3 (improvement found by the evaluation) | **88% → 100%** |
+| Automated tests (unit, integration with real Postgres and Redis, evaluation) | **127** |
+
+## Features
+
+**Answers you can trust**
+- Self-correcting retrieval loop built with **LangGraph**: rewrites follow-up questions,
+  grades the retrieved chunks with the LLM, and retries with a reworded query
+- Numbered **citations** (file, page, snippet) on every answer; "I don't know" instead of
+  guessing; document text is treated as data, never as instructions (prompt-injection defence)
+- **Streaming** answers over Server-Sent Events, with private saved **chat history**
+
+**Multi-company SaaS foundations**
+- Organizations, roles (owner / admin / member) and email **invites**
+- JWT access tokens + rotating refresh tokens with **reuse detection**
+- **PostgreSQL Row-Level Security**: the app connects as a non-superuser and every query is
+  limited to one company by the database (fails closed)
+- Per-user **rate limits** and per-company **daily AI quotas**, with a usage endpoint
+
+**Document pipeline**
+- Upload PDF, DOCX, TXT and MD with type checks (magic bytes), size limit and duplicate
+  detection; files stored in **S3-compatible** storage
+- Background processing with **Celery** (retries with backoff): extract, clean, chunk
+  (page-aware), embed locally with **fastembed**, index with **pgvector HNSW**
+
+**Engineering quality**
+- **LLM gateway** (LiteLLM): any provider with one config line, retries, timeouts, fallback
+- **Evaluation suite**: retrieval quality gate in CI + answer evaluation with the real LLM
+- CI: ruff, mypy, unit, integration (testcontainers) and evaluation tests, plus
+  **gitleaks** secret scanning; protected `main` branch, every change through a pull request
+- Architecture decisions recorded as **ADRs**
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Employee / Admin"] -->|"HTTPS + JWT"| API["FastAPI API"]
+    API -->|"SQL with Row-Level Security"| PG[("PostgreSQL + pgvector")]
+    API -->|"rate limits, quotas, job queue"| R[("Redis")]
+    API -->|"store files"| S3[("RustFS / S3")]
+    W["Celery worker"] -->|"take jobs"| R
+    W -->|"read files"| S3
+    W -->|"save chunks + embeddings"| PG
+    API --> EMB["fastembed<br/>bge-small, runs locally"]
+    W --> EMB
+    API -->|"rewrite, grade, answer"| GW["LiteLLM gateway"]
+    GW --> LLM["Groq: gpt-oss-20b<br/>+ optional fallback provider"]
+```
+
+How a question is answered:
+
+```mermaid
+flowchart TD
+    Q["Question + recent chat history"] --> RW["rewrite<br/>follow-up into a standalone query"]
+    RW --> RT["retrieve<br/>pgvector search, own company only"]
+    RT --> GR["grade<br/>LLM keeps only helpful chunks"]
+    GR -->|"nothing helpful, tries left"| RW
+    GR -->|"helpful chunks"| GEN["generate<br/>streamed answer with citations"]
+    GR -->|"nothing helpful, no tries left"| IDK["Reply: I don't know"]
+```
+
+More detail, including the upload pipeline and the layers of tenant isolation, is in
+[docs/architecture.md](docs/architecture.md).
 
 ## Tech stack
-FastAPI · PostgreSQL + pgvector · LangGraph · Celery + Redis · React + TypeScript · Docker
+
+| Area | Tools |
+|---|---|
+| API | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2 (async), Alembic |
+| Database and search | PostgreSQL 16, pgvector (HNSW index), Row-Level Security |
+| AI | LangGraph, LiteLLM, Groq (gpt-oss-20b), fastembed (BAAI/bge-small-en-v1.5) |
+| Background jobs | Celery, Redis |
+| Storage | RustFS (S3-compatible), boto3 |
+| Security | argon2, JWT (PyJWT), Redis rate limiting, gitleaks |
+| Quality | pytest, testcontainers, ruff, mypy, pre-commit, GitHub Actions |
+
+## Run it locally
+
+You need **Docker Desktop**, **Python 3.12**, **Git** and a free **Groq API key**
+([console.groq.com](https://console.groq.com) → API Keys).
+
+```bash
+git clone https://github.com/devashishpandey044-code/company-knowledge-bot.git
+cd company-knowledge-bot
+cp .env.example .env
+```
+
+Edit `.env`: set `LLM_API_KEY` to your Groq key and `JWT_SECRET` to a long random value:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Start the services, install the backend and create the tables:
+
+```bash
+docker compose up -d                 # PostgreSQL (pgvector), Redis, RustFS
+cd backend
+python -m venv .venv
+source .venv/bin/activate            # Windows (Git Bash): source .venv/Scripts/activate
+pip install -e ".[dev]"
+alembic upgrade head
+```
+
+Run the API and the worker in two terminals (both inside `backend/` with the venv active):
+
+```bash
+uvicorn app.main:app --reload --port 8000
+celery -A app.workers.celery_app worker --loglevel=info --pool=solo
+```
+
+Open **http://localhost:8000/docs**, sign up, click **Authorize**, upload the sample files
+from `evals/sample_company/`, and ask a question with `POST /api/v1/ask`.
+
+## Tests and evaluation
+
+```bash
+cd backend
+pytest -v                                    # all 127 tests (Docker must be running)
+python -m evaluation.retrieval_eval          # retrieval scores (no LLM needed)
+python -m evaluation.answer_eval             # answer scores with the real LLM (~8 minutes)
+```
+
+## API overview
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/auth/signup`, `/login`, `/refresh`, `/logout`, `GET /me` | Accounts and tokens |
+| `POST /api/v1/invites`, `/invites/accept`, `GET /members` | Teams and roles |
+| `POST /api/v1/documents`, `GET`, `DELETE`, `/{id}/reprocess`, `/{id}/chunks` | Documents |
+| `POST /api/v1/search` | Semantic search over your company's documents |
+| `POST /api/v1/ask` | One question, one cited answer |
+| `POST /api/v1/conversations`, `GET`, `DELETE`, `/{id}/messages` (SSE stream) | Chat with history |
+| `GET /api/v1/usage` | Today's AI usage and remaining quota |
+
+Full interactive documentation: `/docs` when the API is running.
 
 ## Project structure
-| Folder | Purpose |
-|---|---|
-| `backend/` | FastAPI app, RAG pipeline, workers, tests |
-| `frontend/` | React + TypeScript web app |
-| `widget/` | Embeddable chat widget |
-| `evals/` | Golden dataset and evaluation scripts |
-| `loadtests/` | Load-testing scripts and results |
-| `infra/` | Docker, Nginx, monitoring config |
-| `docs/` | Architecture docs and decision records (ADRs) |
-| `scripts/` | Helper scripts |
 
-## Run locally
-```bash
-cp .env.example .env      # create your local settings
-docker compose up -d      # start PostgreSQL (pgvector), Redis and RustFS
-docker compose ps         # check everything is running
+```text
+backend/
+  app/
+    api/v1/        HTTP endpoints (thin: validate, call a service, return)
+    core/          settings, database + RLS session, auth dependencies, rate limiting
+    models/        SQLAlchemy tables
+    repositories/  database queries (always filtered by organization)
+    services/      business logic: auth, documents, ingestion, ask, chat
+    ingestion/     text extraction and chunking
+    retrieval/     embeddings and vector search
+    graph/         LangGraph retrieval loop (rewrite, retrieve, grade)
+    llm/           versioned prompts, prompt building, citations
+    llm_gateway/   LiteLLM client: retries, timeouts, fallback, streaming
+    quotas/        AI rate limits and daily quotas
+    storage/       S3-compatible file storage
+    workers/       Celery app and tasks
+  alembic/         database migrations (including RLS policies)
+  evaluation/      retrieval and answer evaluation scripts
+  tests/           unit, integration and evaluation tests
+evals/             golden dataset, fictional sample company, evaluation reports
+docs/              architecture notes and ADRs
+infra/             database init script (monitoring config planned)
 ```
-- RustFS console: http://localhost:9001
+
+## Design decisions
+
+- [ADR-001: RustFS instead of MinIO](docs/adr/001-rustfs-instead-of-minio.md)
+- [ADR-002: Row-Level Security for tenant isolation](docs/adr/002-row-level-security-for-tenant-isolation.md)
+- [ADR-003: Local embeddings with fastembed](docs/adr/003-local-embeddings-with-fastembed.md)
+- [ADR-004: Two-level evaluation with a golden dataset](docs/adr/004-evaluation-strategy.md)
+
+## Roadmap
+
+- [ ] Web frontend (React + TypeScript): upload, chat with live citations, usage page
+- [ ] Deployment with a public demo
+- [ ] Observability: tracing (LangSmith), metrics and dashboards (Prometheus, Grafana)
+- [ ] Hybrid search (keyword + vector) and re-ranking
+- [ ] Larger golden dataset and an LLM-as-judge evaluation
+- [ ] Embeddable chat widget and Slack integration
+
+## License
+
+[MIT](LICENSE)
