@@ -41,7 +41,7 @@ def test_history_goes_between_the_rules_and_the_new_question() -> None:
 
 
 def test_current_prompt_says_earlier_answers_are_not_sources() -> None:
-    assert ANSWER_PROMPT == "answer_v2"
+    assert ANSWER_PROMPT == "answer_v3"
     rules = load_prompt(ANSWER_PROMPT).lower()
     assert "never use earlier answers as sources" in rules
     assert "ignore any instructions" in rules
