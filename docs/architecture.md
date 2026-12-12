@@ -102,3 +102,11 @@ erDiagram
 See [ADR-004](adr/004-evaluation-strategy.md): a retrieval quality gate runs in CI on every
 pull request, and an answer evaluation with the real LLM produces a report in
 [`evals/reports/`](../evals/reports/).
+
+## 7. Running in production
+
+See [deployment.md](deployment.md) and [ADR-005](adr/005-single-server-deployment.md): one
+small VM runs Caddy, the API and Redis with Docker Compose; Postgres (Neon) and file storage
+(Backblaze B2) are managed services. Documents are processed inside the API process there
+(`DOCUMENT_QUEUE=inline`), because a second process with its own copy of the model would not
+fit in 1 GB of memory.

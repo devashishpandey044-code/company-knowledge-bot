@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml"><img src="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/deploy.yml"><img src="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/deploy.yml/badge.svg" alt="Deploy"></a>
   <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12">
   <img src="https://img.shields.io/badge/react-19-blue" alt="React 19">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -36,7 +37,7 @@ Measured on a golden dataset of 24 questions about a fictional company
 | Answers citing the correct document | **20/20** |
 | Honest "I don't know" for questions the documents can't answer | **4/4** |
 | Overall pass rate: prompt v2 → prompt v3 (improvement found by the evaluation) | **88% → 100%** |
-| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **149 + 34** |
+| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **164 + 34** |
 
 ## Features
 
@@ -123,7 +124,8 @@ More detail, including the upload pipeline and the layers of tenant isolation, i
 | Database and search | PostgreSQL 16, pgvector (HNSW index), Row-Level Security |
 | AI | LangGraph, LiteLLM, Groq (gpt-oss-20b), fastembed (BAAI/bge-small-en-v1.5) |
 | Background jobs | Celery, Redis |
-| Storage | RustFS (S3-compatible), boto3 |
+| Storage | RustFS locally, Backblaze B2 in production (both S3-compatible), boto3 |
+| Deployment | Docker (multi-stage, non-root), Caddy (automatic HTTPS), GitHub Container Registry, GitHub Actions, Azure VM, Neon Postgres |
 | Security | argon2, JWT (PyJWT), Redis rate limiting, gitleaks |
 | Quality | pytest, testcontainers, ruff, mypy, Vitest, Testing Library, ESLint, Prettier, GitHub Actions |
 
@@ -173,12 +175,29 @@ npm run dev
 Open **http://localhost:5173**, create a workspace, and upload the sample files from
 `evals/sample_company/`. The API documentation is at **http://localhost:8000/docs**.
 
+## Deployment
+
+Every merge to `main` is built into Docker images, tested together (the API must start with
+real production settings, Caddy must serve the app with its security headers), published to
+GitHub Container Registry and deployed to the server over SSH: migrations first, then the new
+containers, then a live health check.
+
+```
+Browser ──HTTPS──▶ Caddy ──/api──▶ FastAPI ──▶ Neon Postgres (pgvector + RLS)
+                   (web app)        │  └─────▶ Backblaze B2 (files) · Groq (LLM)
+                                    └─ Redis (rate limits)
+```
+
+It runs for $0 on an Azure for Students VM with 1 GB of memory, so documents are processed
+inside the API process instead of a separate worker ([why](docs/adr/005-single-server-deployment.md)).
+The full setup, operations and troubleshooting: **[docs/deployment.md](docs/deployment.md)**.
+
 ## Tests and evaluation
 
 ```bash
 cd frontend && npm test && cd ..             # web app tests (Vitest)
 cd backend
-pytest -v                                    # all 149 backend tests (Docker must be running)
+pytest -v                                    # all 164 backend tests (Docker must be running)
 python -m evaluation.retrieval_eval          # retrieval scores (no LLM needed)
 python -m evaluation.answer_eval             # answer scores with the real LLM (~8 minutes)
 ```
@@ -215,17 +234,21 @@ backend/
     llm_gateway/   LiteLLM client: retries, timeouts, fallback, streaming
     quotas/        AI rate limits and daily quotas
     storage/       S3-compatible file storage
-    workers/       Celery app and tasks
+    workers/       document queues: Celery (full setup) or inline (small server)
   alembic/         database migrations (including RLS policies)
   evaluation/      retrieval and answer evaluation scripts
   tests/           unit, integration and evaluation tests
+  Dockerfile       production image (embedding model included, non-root)
 frontend/
   src/
     components/    design system (ui/) and the app frame (layout/)
-    features/      auth, documents and chat: pages, data hooks and tests
+    features/      auth, overview, chat, documents and team: pages, data hooks and tests
     lib/           API client (tokens, refresh, upload progress), SSE parser, theme, helpers
+  Dockerfile       production image: the built app inside Caddy
+  Caddyfile        HTTPS, security headers, API proxy
+deploy/            production Compose file, settings template, server setup and deploy scripts
 evals/             golden dataset, fictional sample company, evaluation reports
-docs/              architecture notes, ADRs and brand assets (logo)
+docs/              architecture, deployment guide, ADRs and brand assets (logo)
 infra/             database init script (monitoring config planned)
 ```
 
@@ -235,13 +258,15 @@ infra/             database init script (monitoring config planned)
 - [ADR-002: Row-Level Security for tenant isolation](docs/adr/002-row-level-security-for-tenant-isolation.md)
 - [ADR-003: Local embeddings with fastembed](docs/adr/003-local-embeddings-with-fastembed.md)
 - [ADR-004: Two-level evaluation with a golden dataset](docs/adr/004-evaluation-strategy.md)
+- [ADR-005: Deploy on one small server, with managed database and storage](docs/adr/005-single-server-deployment.md)
 
 ## Roadmap
 
 - [x] Web app foundation: sign-in, sign-up, documents with upload and live status
 - [x] Chat in the web app with streamed answers and clickable citations
 - [x] Team management (invites, roles) and an overview dashboard
-- [ ] Deployment with a public demo
+- [x] Automated deployment: tested Docker images, HTTPS, one-command rollback ([guide](docs/deployment.md))
+- [ ] Public demo workspace with sample documents
 - [ ] Observability: tracing (LangSmith), metrics and dashboards (Prometheus, Grafana)
 - [ ] Hybrid search (keyword + vector) and re-ranking
 - [ ] Larger golden dataset and an LLM-as-judge evaluation

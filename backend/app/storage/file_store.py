@@ -36,6 +36,7 @@ class S3FileStore:
 
     def __init__(self, settings: Settings) -> None:
         self._bucket = settings.s3_bucket
+        self._region = settings.s3_region
         self._client: Any = boto3.client(
             "s3",
             endpoint_url=settings.s3_endpoint_url,
@@ -47,6 +48,10 @@ class S3FileStore:
                 connect_timeout=3,
                 read_timeout=30,
                 retries={"max_attempts": 2},
+                # Only send checksums when S3 requires them: some S3-compatible services
+                # (Backblaze B2, older RustFS/MinIO) reject the newer checksum headers
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
             ),
         )
 
@@ -59,9 +64,18 @@ class S3FileStore:
             if exc.response.get("Error", {}).get("Code") != "NoSuchBucket":
                 raise
             # Very first upload: create the bucket, then try again
-            self._client.create_bucket(Bucket=self._bucket)
+            self._create_bucket()
             self._client.put_object(
                 Bucket=self._bucket, Key=key, Body=data, ContentType=content_type
+            )
+
+    def _create_bucket(self) -> None:
+        if self._region == "us-east-1":
+            self._client.create_bucket(Bucket=self._bucket)
+        else:  # every other region must be named when creating a bucket
+            self._client.create_bucket(
+                Bucket=self._bucket,
+                CreateBucketConfiguration={"LocationConstraint": self._region},
             )
 
     def _get(self, key: str) -> bytes:

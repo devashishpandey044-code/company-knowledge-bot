@@ -1,0 +1,178 @@
+name: Deploy
+
+# Pull requests: build both images and test them together (nothing is published).
+# main: build, test, publish to GitHub Container Registry, then deploy to the server.
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "deploy/**"
+      - ".github/workflows/deploy.yml"
+  push:
+    branches: [main]
+  workflow_dispatch: # the "Run workflow" button: redeploy without a new commit
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and never stop one halfway
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  API_IMAGE: ghcr.io/${{ github.repository_owner }}/cairn-api
+  WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/cairn-web
+
+jobs:
+  # ---------- Job 1: build the images and prove they work together ----------
+  images:
+    name: Build and test Docker images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # publish images to ghcr.io
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          load: true # keep it in the local Docker, for the test below
+          tags: ${{ env.API_IMAGE }}:${{ github.sha }},${{ env.API_IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build the web image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          load: true
+          tags: ${{ env.WEB_IMAGE }}:${{ github.sha }},${{ env.WEB_IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      - name: Check the Caddy configuration
+        run: docker run --rm "$WEB_IMAGE:$GITHUB_SHA" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Check the embedding model is inside the API image
+        run: |
+          docker run --rm "$API_IMAGE:$GITHUB_SHA" python -c \
+            "import os; files = [f for _, _, fs in os.walk('/opt/fastembed') for f in fs]; assert any(f.endswith('.onnx') for f in files), 'model missing'; print('model OK')"
+
+      - name: Run the stack like production and test it
+        run: |
+          set -euo pipefail
+          # Realistic production settings (fake secrets): the API refuses to start with unsafe ones
+          cat > ci.env << 'EOF'
+          JWT_SECRET=ci-only-not-secret-ci-only-not-secret-ci-only
+          APP_DB_PASSWORD=cionlypasswordcionlypassword
+          DATABASE_URL=postgresql://kb_app:cionlypasswordcionlypassword@db.invalid/kb?sslmode=require
+          MIGRATIONS_DATABASE_URL=postgresql://owner:x@db.invalid/kb?sslmode=require
+          S3_SECRET_KEY=ci-only
+          LLM_API_KEY=ci-only
+          EOF
+          docker network create cairn-ci
+          docker run -d --name redis --network cairn-ci redis:7-alpine
+          docker run -d --name api --network cairn-ci --network-alias api --env-file ci.env \
+            -e ENVIRONMENT=production -e DOCUMENT_QUEUE=inline -e REDIS_URL=redis://redis:6379/0 \
+            "$API_IMAGE:$GITHUB_SHA"
+          docker run -d --name web --network cairn-ci -p 8080:80 -e SITE_ADDRESS=:80 "$WEB_IMAGE:$GITHUB_SHA"
+
+          echo "Waiting for the API to report healthy..."
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' api)" = healthy ] && break
+            sleep 3
+          done
+          docker logs api
+
+          echo "API through Caddy:"
+          health="$(curl -fsS http://localhost:8080/api/v1/health)"
+          echo "$health"
+          grep -q '"environment":"production"' <<< "$health"
+
+          echo "Web app with security headers:"
+          headers="$(curl -fsSI http://localhost:8080/)"
+          echo "$headers"
+          grep -qi 'content-security-policy' <<< "$headers"
+
+          echo "App routes fall back to index.html:"
+          page="$(curl -fsS http://localhost:8080/team)"
+          grep -q '<div id="root"></div>' <<< "$page"
+          echo "All checks passed"
+
+      - name: Show container logs if something failed
+        if: failure()
+        run: docker logs api; docker logs web
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the images
+        if: github.event_name != 'pull_request'
+        run: |
+          docker push --all-tags "$API_IMAGE"
+          docker push --all-tags "$WEB_IMAGE"
+
+  # ---------- Job 2: put the new version on the server ----------
+  deploy:
+    name: Deploy to the server
+    needs: images
+    # Skipped until the server is set up (the DEPLOY_HOST variable exists)
+    if: github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read # the server pulls the images with this job's short-lived token
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_HOST }}
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's fingerprint, saved in advance: protects against a fake server
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the deploy files
+        run: |
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.yml deploy/remote-deploy.sh \
+            "$DEPLOY_USER@$HOST:/opt/cairn/"
+
+      - name: Pull, migrate and restart
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$HOST" \
+            "IMAGE_TAG=$GITHUB_SHA GHCR_USER=$GITHUB_ACTOR bash /opt/cairn/remote-deploy.sh"
+
+      - name: Check the live site
+        run: |
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://$HOST/api/v1/health"
+          page="$(curl -fsS "https://$HOST/")"
+          grep -q '<title>Cairn</title>' <<< "$page"
+          echo "Live at https://$HOST"

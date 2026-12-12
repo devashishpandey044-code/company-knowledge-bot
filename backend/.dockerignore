@@ -1,0 +1,11 @@
+# Keep the image small and free of local files
+.venv
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.egg-info
+tests
+evaluation
+dump.rdb
+.env*
