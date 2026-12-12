@@ -48,7 +48,10 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["integration: tests that need Docker (a real Postgres database)"]
+markers = [
+    "integration: tests that need Docker (a real Postgres database)",
+    "eval: quality checks that use the real embedding model",
+]
 filterwarnings = ["ignore:Items? .* `ReadOnly` qualifier:UserWarning"]
 
 # ---------- ruff (linter + formatter) ----------

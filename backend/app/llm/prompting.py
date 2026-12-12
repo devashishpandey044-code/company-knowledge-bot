@@ -8,7 +8,7 @@ from app.llm_gateway.client import Message
 from app.retrieval.vector_search import ChunkMatch
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
-ANSWER_PROMPT = "answer_v2"  # v2 adds the rule about earlier messages in a conversation
+ANSWER_PROMPT = "answer_v3"  # v3: clearer language rule (found by the answer evaluation)
 
 
 @lru_cache

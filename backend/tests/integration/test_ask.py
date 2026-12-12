@@ -74,7 +74,7 @@ def test_answer_comes_with_a_citation_to_the_right_page(
     body = _ask(client, token, "How many casual leaves per year?")
 
     assert body["answered"] is True
-    assert body["prompt_version"] == "answer_v2"
+    assert body["prompt_version"] == "answer_v3"
     citations = body["citations"]
     assert isinstance(citations, list) and len(citations) == 1
     assert citations[0]["page_number"] == 2  # source [1] = best match = the leave page

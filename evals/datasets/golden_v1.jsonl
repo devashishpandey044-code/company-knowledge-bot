@@ -1,0 +1,24 @@
+{"id": "leave-casual", "question": "How many days of casual leave does an employee get each year?", "source": "leave_policy.md", "evidence": "12 days of casual leave", "must_include": [["12"]]}
+{"id": "leave-sick", "question": "If I'm unwell, how many paid sick days can I take in a year?", "source": "leave_policy.md", "evidence": "8 days of paid sick leave", "must_include": [["8", "eight"]]}
+{"id": "leave-carry", "question": "Can I move my unused leave days to next year?", "source": "leave_policy.md", "evidence": "carry forward up to 5", "must_include": [["5", "five"]]}
+{"id": "leave-maternity", "question": "How long is maternity leave?", "source": "leave_policy.md", "evidence": "26 weeks", "must_include": [["26"]]}
+{"id": "remote-days", "question": "How often am I allowed to work from home?", "source": "remote_work.md", "evidence": "two days per week", "must_include": [["2", "two"]]}
+{"id": "remote-core-hours", "question": "During which hours must everyone be online?", "source": "remote_work.md", "evidence": "11:00 to 16:00", "must_include": [["11"]]}
+{"id": "remote-internet", "question": "Does the company pay for my home internet connection?", "source": "remote_work.md", "evidence": "1,000 per month", "must_include": [["1,000", "1000"]]}
+{"id": "travel-hotel", "question": "What is the most I can spend on a hotel per night in a metro city?", "source": "travel_and_expenses.md", "evidence": "6,000 per night", "must_include": [["6,000", "6000"]]}
+{"id": "travel-claims", "question": "What is the deadline for submitting an expense claim?", "source": "travel_and_expenses.md", "evidence": "within 30 days", "must_include": [["30"]]}
+{"id": "travel-flights", "question": "Which class should I book for a short flight?", "source": "travel_and_expenses.md", "evidence": "economy class", "must_include": [["economy"]]}
+{"id": "travel-meals", "question": "How much can I claim for food per day on a work trip?", "source": "travel_and_expenses.md", "evidence": "1,200 per day", "must_include": [["1,200", "1200"]]}
+{"id": "security-password", "question": "What is the minimum length for a password?", "source": "it_security.md", "evidence": "at least 14 characters", "must_include": [["14"]]}
+{"id": "security-phishing", "question": "Where should I send a phishing email I received?", "source": "it_security.md", "evidence": "security@brightpath.example", "must_include": [["security@brightpath.example"]]}
+{"id": "security-screen-lock", "question": "When should my computer screen lock by itself?", "source": "it_security.md", "evidence": "after 5 minutes", "must_include": [["5", "five"]]}
+{"id": "onboarding-probation", "question": "How long is the probation period for new hires?", "source": "onboarding.md", "evidence": "six months", "must_include": [["six", "6"]]}
+{"id": "onboarding-salary", "question": "On which day of the month is salary paid?", "source": "onboarding.md", "evidence": "last working day", "must_include": [["last working day"]]}
+{"id": "benefits-insurance", "question": "Are my parents covered by the company health insurance?", "source": "benefits.md", "evidence": "up to two parents", "must_include": [["yes", "covered"]]}
+{"id": "benefits-referral", "question": "How much do I get for referring a friend who gets hired?", "source": "benefits.md", "evidence": "30,000", "must_include": [["30,000", "30000"]]}
+{"id": "office-cafeteria", "question": "What time is lunch served?", "source": "office_facilities.md", "evidence": "12:30 to 14:30", "must_include": [["12:30"]]}
+{"id": "office-parking", "question": "Is there free parking for scooters and motorbikes?", "source": "office_facilities.md", "evidence": "two-wheeler parking is free", "must_include": [["free"]]}
+{"id": "none-share-price", "question": "What is Brightpath's share price today?", "source": null, "evidence": null, "must_include": []}
+{"id": "none-cricket", "question": "Who won the cricket match yesterday?", "source": null, "evidence": null, "must_include": []}
+{"id": "none-pets", "question": "Am I allowed to bring my dog to the office?", "source": null, "evidence": null, "must_include": []}
+{"id": "none-gym", "question": "Does the company pay for a gym membership?", "source": null, "evidence": null, "must_include": []}
