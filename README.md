@@ -36,7 +36,7 @@ Measured on a golden dataset of 24 questions about a fictional company
 | Answers citing the correct document | **20/20** |
 | Honest "I don't know" for questions the documents can't answer | **4/4** |
 | Overall pass rate: prompt v2 → prompt v3 (improvement found by the evaluation) | **88% → 100%** |
-| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **132 + 12** |
+| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **133 + 22** |
 
 ## Features
 
@@ -63,6 +63,8 @@ Measured on a golden dataset of 24 questions about a fictional company
 **Web app**
 - React + TypeScript single-page app: sign-in, workspace sign-up, document library with
   drag-and-drop upload (with progress), live processing status, search and filters
+- Chat with answers that stream in word by word, numbered source chips that open the exact
+  passage, a sources list, honest "not found" replies, a stop button and private chat history
 - Accessible components (Radix UI), light and dark themes, responsive down to phones
 - Access token kept only in memory; refresh token in an **httpOnly, SameSite=Strict cookie**,
   refreshed once and retried automatically when a request gets 401
@@ -170,7 +172,7 @@ Open **http://localhost:5173**, create a workspace, and upload the sample files 
 ```bash
 cd frontend && npm test && cd ..             # web app tests (Vitest)
 cd backend
-pytest -v                                    # all 132 backend tests (Docker must be running)
+pytest -v                                    # all 133 backend tests (Docker must be running)
 python -m evaluation.retrieval_eval          # retrieval scores (no LLM needed)
 python -m evaluation.answer_eval             # answer scores with the real LLM (~8 minutes)
 ```
@@ -213,8 +215,8 @@ backend/
 frontend/
   src/
     components/    design system (ui/) and the app frame (layout/)
-    features/      auth and documents: pages, data hooks and tests
-    lib/           API client (tokens, refresh, upload progress), theme, helpers
+    features/      auth, documents and chat: pages, data hooks and tests
+    lib/           API client (tokens, refresh, upload progress), SSE parser, theme, helpers
 evals/             golden dataset, fictional sample company, evaluation reports
 docs/              architecture notes, ADRs and brand assets (logo)
 infra/             database init script (monitoring config planned)
@@ -230,7 +232,7 @@ infra/             database init script (monitoring config planned)
 ## Roadmap
 
 - [x] Web app foundation: sign-in, sign-up, documents with upload and live status
-- [ ] Chat in the web app with streamed answers and clickable citations
+- [x] Chat in the web app with streamed answers and clickable citations
 - [ ] Team management (invites, roles) and a usage dashboard
 - [ ] Deployment with a public demo
 - [ ] Observability: tracing (LangSmith), metrics and dashboards (Prometheus, Grafana)

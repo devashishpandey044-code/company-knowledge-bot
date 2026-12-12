@@ -9,6 +9,7 @@ import { AuthProvider } from "@/features/auth/auth-provider";
 import { LoginPage } from "@/features/auth/login-page";
 import { RedirectIfAuthenticated, RequireAuth } from "@/features/auth/require-auth";
 import { SignupPage } from "@/features/auth/signup-page";
+import { ChatPage } from "@/features/chat/chat-page";
 import { DocumentsPage } from "@/features/documents/documents-page";
 import { ApiError } from "@/lib/api-client";
 import { useTheme } from "@/lib/theme";
@@ -40,7 +41,9 @@ const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <Navigate to="/documents" replace /> },
+          { index: true, element: <Navigate to="/chat" replace /> },
+          // One route for "/chat" and "/chat/:id", so starting a chat doesn't reload the page
+          { path: "/chat/:conversationId?", element: <ChatPage /> },
           { path: "/documents", element: <DocumentsPage /> },
         ],
       },
