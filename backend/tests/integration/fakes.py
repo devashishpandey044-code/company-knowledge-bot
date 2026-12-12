@@ -6,6 +6,9 @@ import re
 import uuid
 from collections.abc import AsyncIterator
 
+from app.graph.nodes.grade import GRADE_PROMPT
+from app.graph.nodes.rewrite import REWRITE_PROMPT
+from app.llm.prompting import load_prompt
 from app.llm_gateway.client import LLMError
 from app.models.chunk import EMBEDDING_DIM
 from app.storage.file_store import StorageError
@@ -66,17 +69,38 @@ class FakeEmbedder:
 
 
 class FakeChatLLM:
-    """Records every prompt and returns a fixed answer (or fails, to test outages)."""
+    """Records every prompt and plays each role of the real model with fixed replies.
+
+    - rewrite step: returns `rewrite_answer`, or the latest question unchanged
+    - grade step:   returns `grade_answer`, or says every source helps
+    - answer step:  returns `answer` (streamed word by word by stream())
+    Set `fail = True` to simulate the model being down.
+    """
 
     def __init__(self) -> None:
         self.calls: list[list[dict[str, str]]] = []
         self.answer = "According to the documents, the answer is in the first source [1]."
+        self.rewrite_answer: str | None = None
+        self.grade_answer: str | None = None
         self.fail = False
+
+    def calls_for(self, prompt_name: str) -> list[list[dict[str, str]]]:
+        """Only the calls made with one prompt, e.g. calls_for("grade_v1")."""
+        system = load_prompt(prompt_name)
+        return [call for call in self.calls if call[0]["content"] == system]
 
     async def complete(self, messages: list[dict[str, str]]) -> str:
         self.calls.append(messages)
         if self.fail:
             raise LLMError("Simulated outage")
+        system, user = messages[0]["content"], messages[-1]["content"]
+        if system == load_prompt(REWRITE_PROMPT):
+            return self.rewrite_answer or user.rsplit("Latest question: ", 1)[-1]
+        if system == load_prompt(GRADE_PROMPT):
+            if self.grade_answer is not None:
+                return self.grade_answer
+            source_count = user.count("<source id=")
+            return "".join(f"[{number}]" for number in range(1, source_count + 1))
         return self.answer
 
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:

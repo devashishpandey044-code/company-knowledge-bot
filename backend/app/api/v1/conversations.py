@@ -83,7 +83,7 @@ async def send_message(
     """
     try:
         turn = await chat_service.start_turn(
-            db, embedder, member.org_id, member.user.id, conversation_id, data.question
+            db, embedder, llm, member.org_id, member.user.id, conversation_id, data.question
         )
     except chat_service.ConversationNotFoundError:
         raise _not_found() from None
