@@ -25,6 +25,7 @@ data/
 minio-data/
 postgres-data/
 *.log
+dump.rdb
 
 # --- Editor / OS junk ---
 .idea/

@@ -44,6 +44,7 @@ async def limit_auth_requests_per_ip(request: Request) -> None:
     if redis is None or not settings.rate_limit_enabled:
         return
 
+    # Behind the Caddy proxy, uvicorn --proxy-headers puts the visitor's real IP here
     ip = request.client.host if request.client else "unknown"
     try:
         count, ttl = await increment_counter(redis, f"rl:auth:ip:{ip}", 60)

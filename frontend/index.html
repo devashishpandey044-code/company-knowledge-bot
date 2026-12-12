@@ -10,16 +10,7 @@
     />
     <meta name="theme-color" content="#0b2545" />
     <title>Cairn</title>
-    <script>
-      // Apply the saved theme before the page paints, so there is no light/dark flash
-      try {
-        const saved = localStorage.getItem("kb-theme");
-        const dark =
-          saved === "dark" ||
-          (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.classList.toggle("dark", dark);
-      } catch {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

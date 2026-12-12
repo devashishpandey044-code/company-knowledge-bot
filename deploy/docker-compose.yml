@@ -1,0 +1,57 @@
+# Production: one small server running three containers.
+#   web   - Caddy: HTTPS, the React app, and the door to the API (the only public container)
+#   api   - FastAPI; also processes uploaded documents (DOCUMENT_QUEUE=inline, see ADR-005)
+#   redis - rate limits and daily AI quotas
+# Postgres (Neon) and file storage (Backblaze B2) are managed services outside this server.
+#
+# Lives on the server as /opt/cairn/docker-compose.yml, next to the secrets file /opt/cairn/.env.
+# The deploy workflow copies it there and sets IMAGE_TAG to the commit being deployed.
+
+name: cairn
+
+services:
+  web:
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER in .env}/cairn-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - caddy-data:/data # HTTPS certificates: kept across restarts (Let's Encrypt has rate limits)
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+
+  api:
+    image: ghcr.io/${GHCR_OWNER}/cairn-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+      DOCUMENT_QUEUE: inline
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    # No "ports": only Caddy (inside this Docker network) can reach the API
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Only counters with expiry times live here, so: small, no saving to disk
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "volatile-lru", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 64m
+
+volumes:
+  caddy-data:
+  caddy-config:
