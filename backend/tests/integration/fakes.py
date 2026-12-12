@@ -4,7 +4,9 @@ import hashlib
 import math
 import re
 import uuid
+from collections.abc import AsyncIterator
 
+from app.llm_gateway.client import LLMError
 from app.models.chunk import EMBEDDING_DIM
 from app.storage.file_store import StorageError
 
@@ -74,7 +76,13 @@ class FakeChatLLM:
     async def complete(self, messages: list[dict[str, str]]) -> str:
         self.calls.append(messages)
         if self.fail:
-            from app.llm_gateway.client import LLMError
-
             raise LLMError("Simulated outage")
         return self.answer
+
+    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+        """Sends the answer word by word, like a real model typing."""
+        self.calls.append(messages)
+        if self.fail:
+            raise LLMError("Simulated outage")
+        for piece in re.findall(r"\S+\s*", self.answer):
+            yield piece

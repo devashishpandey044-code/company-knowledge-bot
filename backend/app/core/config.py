@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_max_tokens: int = 1500
     answer_top_k: int = 6  # how many chunks to give the LLM
+    chat_history_messages: int = 6  # earlier messages sent along with a follow-up question
 
 
 @lru_cache

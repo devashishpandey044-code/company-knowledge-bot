@@ -1,13 +1,14 @@
-"""Build the messages sent to the LLM: versioned rules + numbered sources + the question."""
+"""Build the messages sent to the LLM: versioned rules, earlier chat, sources, question."""
 
 from functools import lru_cache
 from pathlib import Path
 
+from app.llm.citations import remove_citation_marks
 from app.llm_gateway.client import Message
 from app.retrieval.vector_search import ChunkMatch
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
-ANSWER_PROMPT = "answer_v1"  # change this to try a new prompt version
+ANSWER_PROMPT = "answer_v2"  # v2 adds the rule about earlier messages in a conversation
 
 
 @lru_cache
@@ -25,9 +26,17 @@ def format_sources(matches: list[ChunkMatch]) -> str:
     )
 
 
-def build_answer_messages(question: str, matches: list[ChunkMatch]) -> list[Message]:
+def build_answer_messages(
+    question: str, matches: list[ChunkMatch], history: list[Message] | None = None
+) -> list[Message]:
+    """System rules, then earlier messages (if any), then the sources and the new question."""
+    earlier: list[Message] = [
+        {"role": message["role"], "content": remove_citation_marks(message["content"])}
+        for message in history or []
+    ]
     return [
         {"role": "system", "content": load_prompt(ANSWER_PROMPT)},
+        *earlier,
         {
             "role": "user",
             "content": f"Sources:\n{format_sources(matches)}\n\nQuestion: {question}",

@@ -1,6 +1,7 @@
 """LLM gateway: one place where the app talks to AI models (through LiteLLM)."""
 
 import threading
+from collections.abc import AsyncIterator
 from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, HTTPException, Request, status
@@ -15,9 +16,15 @@ class LLMError(Exception):
 
 
 class ChatLLM(Protocol):
-    """Anything that can answer a list of chat messages. Tests swap in a fake one."""
+    """Anything that can answer chat messages. Tests swap in a fake one."""
 
-    async def complete(self, messages: list[Message]) -> str: ...
+    async def complete(self, messages: list[Message]) -> str:
+        """The whole answer at once."""
+        ...
+
+    def stream(self, messages: list[Message]) -> AsyncIterator[str]:
+        """The answer in small pieces, as soon as the model writes them."""
+        ...
 
 
 class LiteLLMChat:
@@ -65,14 +72,16 @@ class LiteLLMChat:
                 )
             return self._router
 
+    def _options(self) -> dict[str, Any]:
+        return {
+            "model": "answer",
+            "temperature": 0.1,  # low = stick to the facts, less "creative"
+            "max_tokens": self._settings.llm_max_tokens,
+        }
+
     async def complete(self, messages: list[Message]) -> str:
         try:
-            response = await self._get_router().acompletion(
-                model="answer",
-                messages=messages,
-                temperature=0.1,  # low = stick to the facts, less "creative"
-                max_tokens=self._settings.llm_max_tokens,
-            )
+            response = await self._get_router().acompletion(messages=messages, **self._options())
         except Exception as exc:
             raise LLMError("The language model is unavailable") from exc
 
@@ -80,6 +89,23 @@ class LiteLLMChat:
         if not content or not content.strip():
             raise LLMError("The language model returned an empty answer")
         return str(content).strip()
+
+    async def stream(self, messages: list[Message]) -> AsyncIterator[str]:
+        got_text = False
+        try:
+            response = await self._get_router().acompletion(
+                messages=messages, stream=True, **self._options()
+            )
+            async for chunk in response:
+                # Each chunk carries a few new characters in choices[0].delta.content
+                piece = chunk.choices[0].delta.content if chunk.choices else None
+                if piece:
+                    got_text = True
+                    yield piece
+        except Exception as exc:
+            raise LLMError("The language model is unavailable") from exc
+        if not got_text:
+            raise LLMError("The language model returned an empty answer")
 
 
 def get_llm(request: Request) -> ChatLLM:
