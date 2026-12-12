@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.graph.retrieval_graph import find_relevant_chunks
 from app.llm.citations import I_DONT_KNOW, is_dont_know
 from app.llm.prompting import build_answer_messages
 from app.llm_gateway.client import ChatLLM, LLMError
@@ -21,7 +22,7 @@ from app.retrieval.embedder import Embedder
 from app.retrieval.vector_search import ChunkMatch
 from app.schemas.ask import Citation
 from app.schemas.chat import ConversationDetail, ConversationResponse, MessageResponse
-from app.services.ask_service import build_citations, retrieve
+from app.services.ask_service import build_citations, make_search
 
 logger = logging.getLogger(__name__)
 
@@ -92,26 +93,28 @@ async def delete_conversation(
 async def start_turn(
     db: AsyncSession,
     embedder: Embedder,
+    llm: ChatLLM,
     org_id: uuid.UUID,
     user_id: uuid.UUID,
     conversation_id: uuid.UUID,
     question: str,
 ) -> ChatTurn:
-    """Step 1 (before streaming): check ownership, load history, search the documents."""
+    """Step 1 (before streaming): check ownership, load history, find helpful chunks."""
     conversation = await _get_owned(db, org_id, user_id, conversation_id)
     history = await repo.recent_messages(
         db, org_id, conversation.id, get_settings().chat_history_messages
     )
 
-    # A follow-up like "what about sick leave?" means little alone, so search with the
-    # previous question too. (Task 17 replaces this with a proper question-rewriting step.)
-    earlier_questions = [m.content for m in history if m.role == MessageRole.USER]
-    search_text = f"{earlier_questions[-1]}\n{question}" if earlier_questions else question
-    matches = await retrieve(db, embedder, org_id, search_text)
+    earlier: list[PromptMessage] = [{"role": m.role.value, "content": m.content} for m in history]
 
-    prompt = build_answer_messages(
-        question, matches, history=[{"role": m.role.value, "content": m.content} for m in history]
+    # The self-correcting loop: rewrite a follow-up into a standalone query, search,
+    # grade the results, and retry with a reworded query if nothing helpful was found
+    result = await find_relevant_chunks(
+        llm, make_search(db, embedder, org_id), question, history=earlier
     )
+    matches = result.chunks
+
+    prompt = build_answer_messages(question, matches, history=earlier)
     # End the read-only transaction, so no database connection is held while the AI writes
     await db.commit()
     return ChatTurn(conversation, question, matches, prompt, is_first_question=not history)
@@ -120,7 +123,7 @@ async def start_turn(
 async def stream_turn(db: AsyncSession, llm: ChatLLM, turn: ChatTurn) -> AsyncIterator[ChatEvent]:
     """Step 2: send the answer piece by piece, then save both messages and send citations."""
     if not turn.matches:
-        answer = I_DONT_KNOW  # nothing to go on: no LLM call, no guessing
+        answer = I_DONT_KNOW  # nothing helpful found: no answer is written, no guessing
         yield "token", {"text": answer}
     else:
         pieces: list[str] = []

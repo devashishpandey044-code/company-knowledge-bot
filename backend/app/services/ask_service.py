@@ -6,6 +6,8 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.graph.retrieval_graph import find_relevant_chunks
+from app.graph.state import SearchFn
 from app.llm.citations import I_DONT_KNOW, cited_source_numbers, is_dont_know
 from app.llm.prompting import ANSWER_PROMPT, build_answer_messages
 from app.llm_gateway.client import ChatLLM
@@ -20,6 +22,17 @@ async def retrieve(
     """The most relevant chunks from THIS company's documents only."""
     query_vector = await asyncio.to_thread(embedder.embed_query, query)
     return await search_chunks(db, org_id, query_vector, top_k=get_settings().answer_top_k)
+
+
+def make_search(db: AsyncSession, embedder: Embedder, org_id: uuid.UUID) -> SearchFn:
+    """A search function for the retrieval graph, locked to ONE company."""
+
+    async def search(query: str) -> list[ChunkMatch]:
+        matches = await retrieve(db, embedder, org_id, query)
+        await db.commit()  # give the database connection back while the AI is thinking
+        return matches
+
+    return search
 
 
 def build_citations(answer: str, matches: list[ChunkMatch]) -> list[Citation]:
@@ -50,13 +63,13 @@ def _not_answered(question: str) -> AskResponse:
 async def answer_question(
     db: AsyncSession, embedder: Embedder, llm: ChatLLM, org_id: uuid.UUID, data: AskRequest
 ) -> AskResponse:
-    # 1. Retrieve
-    matches = await retrieve(db, embedder, org_id, data.question)
-    if not matches:
-        return _not_answered(data.question)  # nothing to go on: no LLM call, no guessing
+    # 1. Retrieve with the self-correcting loop: search, grade, retry with a reworded query
+    result = await find_relevant_chunks(llm, make_search(db, embedder, org_id), data.question)
+    if not result.chunks:
+        return _not_answered(data.question)  # nothing helpful found: no answer, no guessing
 
     # 2. Generate (raises LLMError if the model is unavailable)
-    answer = await llm.complete(build_answer_messages(data.question, matches))
+    answer = await llm.complete(build_answer_messages(data.question, result.chunks))
     if is_dont_know(answer):
         return _not_answered(data.question)
 
@@ -65,6 +78,6 @@ async def answer_question(
         question=data.question,
         answer=answer,
         answered=True,
-        citations=build_citations(answer, matches),
+        citations=build_citations(answer, result.chunks),
         prompt_version=ANSWER_PROMPT,
     )
