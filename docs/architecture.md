@@ -1,6 +1,6 @@
 # Architecture
 
-This page explains how the Company Knowledge Bot works inside. For a quick overview, see the
+This page explains how Cairn works inside. For a quick overview, see the
 [README](../README.md).
 
 ## 1. Uploading a document

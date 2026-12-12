@@ -33,3 +33,4 @@ class MeResponse(BaseModel):
     full_name: str
     org_id: uuid.UUID
     role: str
+    organization_name: str
