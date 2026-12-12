@@ -43,10 +43,20 @@ jobs:
         run: mypy app
 
       - name: Unit tests
-        run: pytest -v -m "not integration"
+        run: pytest -v -m "not integration and not eval"
 
       - name: Integration tests (real Postgres via testcontainers)
         run: pytest -v -m integration
+
+      # The embedding model (~70 MB) is downloaded once, then reused from the cache
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-BAAI-bge-small-en-v1.5
+
+      - name: Retrieval quality gate (golden questions)
+        run: pytest -v -m eval
 
   # ---------- Job 2: secret scan ----------
   secret-scan:
