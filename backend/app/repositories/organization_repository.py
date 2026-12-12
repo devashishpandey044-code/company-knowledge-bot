@@ -61,3 +61,7 @@ async def list_members(db: AsyncSession, org_id: uuid.UUID) -> list[tuple[User, 
         .order_by(Membership.created_at)
     )
     return [(user, membership) for user, membership in result.all()]
+
+
+async def get_organization(db: AsyncSession, org_id: uuid.UUID) -> Organization | None:
+    return await db.get(Organization, org_id)

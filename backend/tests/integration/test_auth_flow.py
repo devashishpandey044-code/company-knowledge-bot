@@ -113,3 +113,11 @@ def test_logout_revokes_the_refresh_token(client: TestClient) -> None:
 
     refresh = client.post(REFRESH_URL, json={"refresh_token": tokens["refresh_token"]})
     assert refresh.status_code == 401
+
+
+def test_me_includes_the_organization_name(client: TestClient) -> None:
+    tokens = signup(client, org_name="Brightpath Labs")
+
+    me = client.get(ME_URL, headers=auth_header(tokens["access_token"])).json()
+
+    assert me["organization_name"] == "Brightpath Labs"

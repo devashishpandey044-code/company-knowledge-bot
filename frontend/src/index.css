@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* "dark:" utilities apply inside an element with the .dark class (set on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens: every color in the app comes from these variables, so light and dark
+   themes stay consistent and a rebrand is a change in one place. */
+:root {
+  --background: oklch(0.984 0.003 247.9);
+  --foreground: oklch(0.245 0.05 258);
+  --surface: oklch(1 0 0);
+  --muted: oklch(0.968 0.007 247.9);
+  --muted-foreground: oklch(0.446 0.037 257.3);
+  --border: oklch(0.929 0.013 255.5);
+  --input: oklch(0.869 0.022 252.9);
+  --ring: oklch(0.623 0.188 259.8);
+  --primary: oklch(0.546 0.215 262.9);
+  --primary-foreground: oklch(0.985 0 0);
+  --accent: oklch(0.97 0.014 254.6);
+  --accent-foreground: oklch(0.424 0.181 265.6);
+  --success: oklch(0.56 0.13 160);
+  --warning: oklch(0.64 0.15 65);
+  --destructive: oklch(0.577 0.245 27.3);
+  --sidebar: oklch(0.975 0.006 247.9);
+  /* The Cairn monogram: blue top stone, royal middle, navy base */
+  --logo-top: #2563eb;
+  --logo-mid: #1e40af;
+  --logo-base: #0b2545;
+  --logo-text: #0b2545;
+}
+
+.dark {
+  --background: oklch(0.16 0.02 264);
+  --foreground: oklch(0.96 0.007 247.9);
+  --surface: oklch(0.2 0.024 264);
+  --muted: oklch(0.25 0.026 264);
+  --muted-foreground: oklch(0.72 0.035 256.8);
+  --border: oklch(0.3 0.03 264);
+  --input: oklch(0.35 0.032 264);
+  --ring: oklch(0.707 0.165 254.6);
+  --primary: oklch(0.623 0.188 259.8);
+  --primary-foreground: oklch(0.985 0 0);
+  --accent: oklch(0.28 0.06 262);
+  --accent-foreground: oklch(0.882 0.059 254.1);
+  --success: oklch(0.72 0.14 160);
+  --warning: oklch(0.8 0.14 75);
+  --destructive: oklch(0.7 0.19 25);
+  --sidebar: oklch(0.18 0.022 264);
+  --logo-top: #3b82f6;
+  --logo-mid: #60a5fa;
+  --logo-base: #bfdbfe;
+  --logo-text: #f8fafc;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+}

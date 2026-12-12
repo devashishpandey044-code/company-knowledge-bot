@@ -12,7 +12,7 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
-    app_name: str = "Company Knowledge Bot"
+    app_name: str = "Cairn"
     app_version: str = "0.1.0"
     environment: str = "local"
 

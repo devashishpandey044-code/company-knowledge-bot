@@ -1,10 +1,22 @@
-# Company Knowledge Bot
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/cairn-mark-dark.svg">
+    <img src="docs/brand/cairn-mark.svg" alt="" width="72">
+  </picture>
+</p>
 
-[![CI](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+<h1 align="center">Cairn</h1>
 
-A **multi-tenant RAG (Retrieval-Augmented Generation) platform**. Companies upload their
+<p align="center"><b>Answers from your company's documents, with sources you can check.</b></p>
+
+<p align="center">
+  <a href="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml"><img src="https://github.com/devashishpandey044-code/company-knowledge-bot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/react-19-blue" alt="React 19">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
+</p>
+
+Cairn is a **multi-tenant RAG (Retrieval-Augmented Generation) platform**. Companies upload their
 documents; employees ask questions in a chat and get **streamed answers with citations** to
 the exact file and page, or an honest **"I don't know"** when the documents don't say.
 
@@ -24,7 +36,7 @@ Measured on a golden dataset of 24 questions about a fictional company
 | Answers citing the correct document | **20/20** |
 | Honest "I don't know" for questions the documents can't answer | **4/4** |
 | Overall pass rate: prompt v2 → prompt v3 (improvement found by the evaluation) | **88% → 100%** |
-| Automated tests (unit, integration with real Postgres and Redis, evaluation) | **127** |
+| Automated tests: backend (unit, integration with real Postgres and Redis, evaluation) + web app | **132 + 12** |
 
 ## Features
 
@@ -47,6 +59,13 @@ Measured on a golden dataset of 24 questions about a fictional company
   detection; files stored in **S3-compatible** storage
 - Background processing with **Celery** (retries with backoff): extract, clean, chunk
   (page-aware), embed locally with **fastembed**, index with **pgvector HNSW**
+
+**Web app**
+- React + TypeScript single-page app: sign-in, workspace sign-up, document library with
+  drag-and-drop upload (with progress), live processing status, search and filters
+- Accessible components (Radix UI), light and dark themes, responsive down to phones
+- Access token kept only in memory; refresh token in an **httpOnly, SameSite=Strict cookie**,
+  refreshed once and retried automatically when a request gets 401
 
 **Engineering quality**
 - **LLM gateway** (LiteLLM): any provider with one config line, retries, timeouts, fallback
@@ -91,13 +110,14 @@ More detail, including the upload pipeline and the layers of tenant isolation, i
 
 | Area | Tools |
 |---|---|
+| Web app | React 19, TypeScript (strict), Vite, Tailwind CSS, TanStack Query, React Router, Radix UI |
 | API | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2 (async), Alembic |
 | Database and search | PostgreSQL 16, pgvector (HNSW index), Row-Level Security |
 | AI | LangGraph, LiteLLM, Groq (gpt-oss-20b), fastembed (BAAI/bge-small-en-v1.5) |
 | Background jobs | Celery, Redis |
 | Storage | RustFS (S3-compatible), boto3 |
 | Security | argon2, JWT (PyJWT), Redis rate limiting, gitleaks |
-| Quality | pytest, testcontainers, ruff, mypy, pre-commit, GitHub Actions |
+| Quality | pytest, testcontainers, ruff, mypy, Vitest, Testing Library, ESLint, Prettier, GitHub Actions |
 
 ## Run it locally
 
@@ -134,14 +154,23 @@ uvicorn app.main:app --reload --port 8000
 celery -A app.workers.celery_app worker --loglevel=info --pool=solo
 ```
 
-Open **http://localhost:8000/docs**, sign up, click **Authorize**, upload the sample files
-from `evals/sample_company/`, and ask a question with `POST /api/v1/ask`.
+Start the web app in a third terminal (needs **Node.js 24 LTS**):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open **http://localhost:5173**, create a workspace, and upload the sample files from
+`evals/sample_company/`. The API documentation is at **http://localhost:8000/docs**.
 
 ## Tests and evaluation
 
 ```bash
+cd frontend && npm test && cd ..             # web app tests (Vitest)
 cd backend
-pytest -v                                    # all 127 tests (Docker must be running)
+pytest -v                                    # all 132 backend tests (Docker must be running)
 python -m evaluation.retrieval_eval          # retrieval scores (no LLM needed)
 python -m evaluation.answer_eval             # answer scores with the real LLM (~8 minutes)
 ```
@@ -181,8 +210,13 @@ backend/
   alembic/         database migrations (including RLS policies)
   evaluation/      retrieval and answer evaluation scripts
   tests/           unit, integration and evaluation tests
+frontend/
+  src/
+    components/    design system (ui/) and the app frame (layout/)
+    features/      auth and documents: pages, data hooks and tests
+    lib/           API client (tokens, refresh, upload progress), theme, helpers
 evals/             golden dataset, fictional sample company, evaluation reports
-docs/              architecture notes and ADRs
+docs/              architecture notes, ADRs and brand assets (logo)
 infra/             database init script (monitoring config planned)
 ```
 
@@ -195,7 +229,9 @@ infra/             database init script (monitoring config planned)
 
 ## Roadmap
 
-- [ ] Web frontend (React + TypeScript): upload, chat with live citations, usage page
+- [x] Web app foundation: sign-in, sign-up, documents with upload and live status
+- [ ] Chat in the web app with streamed answers and clickable citations
+- [ ] Team management (invites, roles) and a usage dashboard
 - [ ] Deployment with a public demo
 - [ ] Observability: tracing (LangSmith), metrics and dashboards (Prometheus, Grafana)
 - [ ] Hybrid search (keyword + vector) and re-ranking
