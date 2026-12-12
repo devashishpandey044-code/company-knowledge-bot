@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     answer_top_k: int = 6  # how many chunks to give the LLM
     chat_history_messages: int = 6  # earlier messages sent along with a follow-up question
 
+    # Limits on AI questions (protect the free LLM quota, and later your bill)
+    ai_questions_per_user_per_minute: int = 10
+    ai_questions_per_org_per_day: int = 200
+
 
 @lru_cache
 def get_settings() -> Settings:

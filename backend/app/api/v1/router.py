@@ -12,6 +12,7 @@ from app.api.v1 import (
     invites,
     members,
     search,
+    usage,
 )
 
 api_router = APIRouter()
@@ -24,3 +25,4 @@ api_router.include_router(chunks.router)
 api_router.include_router(search.router)
 api_router.include_router(ask.router)
 api_router.include_router(conversations.router)
+api_router.include_router(usage.router)

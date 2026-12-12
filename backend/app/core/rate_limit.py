@@ -26,7 +26,7 @@ def _too_many_requests(retry_after_seconds: int) -> HTTPException:
     )
 
 
-async def _increment(redis: Redis, key: str, window_seconds: int) -> tuple[int, int]:
+async def increment_counter(redis: Redis, key: str, window_seconds: int) -> tuple[int, int]:
     """Add 1 to a counter that deletes itself after the window. Returns (count, seconds left)."""
     async with redis.pipeline(transaction=True) as pipe:
         pipe.incr(key)
@@ -46,7 +46,7 @@ async def limit_auth_requests_per_ip(request: Request) -> None:
 
     ip = request.client.host if request.client else "unknown"
     try:
-        count, ttl = await _increment(redis, f"rl:auth:ip:{ip}", 60)
+        count, ttl = await increment_counter(redis, f"rl:auth:ip:{ip}", 60)
     except RedisError:
         logger.warning("Rate limiter unavailable (Redis error); allowing the request")
         return  # fail open: a cache problem shouldn't lock everyone out
@@ -87,7 +87,7 @@ async def record_login_failure(request: Request, email: str) -> None:
     if redis is None or not settings.rate_limit_enabled:
         return
     try:
-        await _increment(redis, _login_failures_key(email), settings.login_lockout_seconds)
+        await increment_counter(redis, _login_failures_key(email), settings.login_lockout_seconds)
     except RedisError:
         logger.warning("Rate limiter unavailable (Redis error); failure not recorded")
 
