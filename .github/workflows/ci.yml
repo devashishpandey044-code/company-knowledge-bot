@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]     # and on every push to main (after a merge)
 
+# The workflow's access pass (GITHUB_TOKEN) can only read the code, unless a job asks for more
+permissions:
+  contents: read
+
 # If you push again while an old run is still going, cancel the old one
 concurrency:
   group: ci-${{ github.ref }}
@@ -98,6 +102,9 @@ jobs:
   secret-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks reads the list of commits in the pull request
     steps:
       - name: Check out the full history
         uses: actions/checkout@v5
@@ -108,3 +115,5 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Report findings in the job log (commenting on the PR would need write access)
+          GITLEAKS_ENABLE_COMMENTS: "false"
